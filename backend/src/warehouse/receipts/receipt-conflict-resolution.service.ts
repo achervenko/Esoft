@@ -18,26 +18,35 @@ import {
 } from '../stock/stock-quantities';
 import { lockWarehouse } from '../storage-structure/storage-structure.policy';
 import { invalid, record, text } from './receipts.validation';
+import { WarehouseCatalogService } from '../catalog/catalog.service';
 
 async function checkCancellationStock(
   tx: Tx,
   id: bigint,
   warehouseId: bigint | null,
+  catalog: WarehouseCatalogService,
 ) {
   if (warehouseId === null) invalid('Для прихода не указан склад.');
   await lockWarehouse(tx, warehouseId);
   const required = await tx.$queryRaw<
-    { itemId: bigint; name: string; unit: string; quantity: Prisma.Decimal }[]
+    { itemId: bigint; quantity: Prisma.Decimal }[]
   >`
-    SELECT i.id AS "itemId", i.name, i.unit, SUM(p.quantity) AS quantity
+    SELECT actual.item_id AS "itemId", SUM(p.quantity) AS quantity
     FROM warehouse_receipt_lines expected
     JOIN warehouse_receipt_lines actual
       ON actual.id = expected.id OR actual.reconciled_to_line_id = expected.id
     JOIN warehouse_receipt_placements p ON p.receipt_line_id = actual.id
-    JOIN warehouse_items i ON i.id = actual.item_id
-    WHERE expected.receipt_id = ${id}
-    GROUP BY i.id
-    ORDER BY i.id`;
+    WHERE expected.receipt_id = ${id} AND actual.item_id IS NOT NULL
+    GROUP BY actual.item_id
+    ORDER BY actual.item_id`;
+  const items = new Map(
+    (
+      await catalog.getItemsForDisplay(
+        required.map(({ itemId }) => String(itemId)),
+        tx,
+      )
+    ).map((item) => [item.id, item]),
+  );
   const locations = await tx.warehouseStorageLocation.findMany({
     where: { warehouseId },
     select: { id: true },
@@ -65,7 +74,8 @@ async function checkCancellationStock(
       'WAREHOUSE_RECEIPT_CANCELLATION_LOCATIONS_CHANGED',
       'Список мест хранения изменился. Повторите подтверждение отмены.',
     );
-  const shortages = required.flatMap(({ itemId, name, unit, quantity }) => {
+  const shortages = required.flatMap(({ itemId, quantity }) => {
+    const { name, unit } = items.get(String(itemId))!;
     const total = totals.get(stockGroupKey({ itemId, warehouseId }));
     const physical = new Prisma.Decimal(total?.quantity ?? 0);
     return physical.lt(quantity)
@@ -107,6 +117,7 @@ export class WarehouseReceiptConflictResolutionService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly notifications: WarehouseNotificationsService,
+    private readonly catalog: WarehouseCatalogService,
   ) {}
   resolve(receiptValue: string, value: unknown, actor: string) {
     const b = record(value, ['action', 'reason', 'sourceVersion']);
@@ -136,7 +147,7 @@ export class WarehouseReceiptConflictResolutionService {
         )
           invalid('Текущий конфликт не является отменой.');
         if (b.action === 'ACCEPT_CANCELLATION')
-          await checkCancellationStock(tx, id, r.warehouseId);
+          await checkCancellationStock(tx, id, r.warehouseId, this.catalog);
         await receiptAudit(
           this.audit,
           tx,

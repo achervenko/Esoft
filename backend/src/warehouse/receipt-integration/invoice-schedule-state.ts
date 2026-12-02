@@ -73,13 +73,29 @@ export async function claimInvoiceRun(
   if (!lock.acquired) return;
   const flow = await findActiveInvoiceFlow(tx, sourceId);
   if (!flow) return;
+  return claimScheduledWindow(tx, flow, now);
+}
+
+export async function claimScheduledWindow(
+  tx: Prisma.TransactionClient,
+  flow: NonNullable<Awaited<ReturnType<typeof findActiveInvoiceFlow>>>,
+  now: Date,
+  leaseMs = 0,
+) {
+  const { sourceId, flowCode } = flow;
   const schedule = readInvoiceSchedule(flow.config);
   if (!schedule.enabled) return;
   const configurationHash = configurationHashFor(flow);
-  const where = { sourceId, flowCode: invoiceFlowCode };
+  const where = { sourceId, flowCode };
   const previous = await tx.warehouseInvoiceSyncState.findUnique({
     where: { sourceId_flowCode: where },
   });
+  if (
+    leaseMs &&
+    previous?.lastOutcome === 'RUNNING' &&
+    +previous.lastStartedAt + leaseMs > +now
+  )
+    return;
   const decision = selectInvoiceWindow(
     schedule,
     previous,
@@ -152,14 +168,14 @@ export async function finishInvoiceRun(
   runId: bigint,
   result: InvoiceRunResult,
 ) {
-  const { sourceId } = state;
+  const { sourceId, flowCode } = state;
   const finishedAt = new Date();
   const { success, outcome, consecutiveFailures, nextAttemptAt } =
     invoiceRunCompletion(result, state.consecutiveFailures, finishedAt);
   const updated = await owner.warehouseInvoiceSyncState.updateMany({
     where: {
       sourceId,
-      flowCode: invoiceFlowCode,
+      flowCode,
       ownerToken: state.ownerToken,
       lastOutcome: 'RUNNING',
     },

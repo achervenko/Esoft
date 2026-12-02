@@ -37,7 +37,7 @@ function IntegrationContent() {
         loading={loading}
         reload={reload}
       />
-      <IntegrationRunsSection sources={sources} />
+      <IntegrationRunsSection sources={sources} sourceRevision={revision} />
     </div>
   );
 }

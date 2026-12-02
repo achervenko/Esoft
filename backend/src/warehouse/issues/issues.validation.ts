@@ -44,17 +44,11 @@ export function parseIssue(value: unknown) {
   )
     issueInvalid('requestKey должен быть UUID.');
   const requestKey = b.requestKey.toLowerCase();
-  if (b.type !== 'MANUAL' && b.type !== 'ISSUE_SHEET')
-    issueInvalid('Укажите тип MANUAL или ISSUE_SHEET.');
-  const issueSheetLineId =
-    b.issueSheetLineId === undefined || b.issueSheetLineId === null
-      ? null
-      : parseWarehouseId(b.issueSheetLineId);
   if (
-    (b.type === 'MANUAL' && issueSheetLineId !== null) ||
-    (b.type === 'ISSUE_SHEET' && issueSheetLineId === null)
+    b.type !== 'MANUAL' ||
+    (b.issueSheetLineId !== undefined && b.issueSheetLineId !== null)
   )
-    issueInvalid('Связь с листом не соответствует типу выдачи.');
+    issueInvalid('Через этот маршрут доступна только ручная выдача с полки.');
   if (
     !Array.isArray(b.positions) ||
     !b.positions.length ||
@@ -80,7 +74,6 @@ export function parseIssue(value: unknown) {
   return {
     requestKey,
     type: b.type,
-    issueSheetLineId,
     positions,
     comment,
   };
@@ -235,7 +228,7 @@ export function issueRequestHash(input: IssueInput) {
     .update(
       JSON.stringify({
         type: input.type,
-        issueSheetLineId: input.issueSheetLineId?.toString() ?? null,
+        issueSheetLineId: null,
         positions: input.positions.map((p) => ({
           balanceId: String(p.balanceId),
           quantity: p.quantity.toString(),

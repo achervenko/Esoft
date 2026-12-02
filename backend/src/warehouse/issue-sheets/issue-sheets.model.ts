@@ -44,9 +44,22 @@ export function assertSheetOpen(status: string) {
 }
 export function sheetDto(sheet: WarehouseIssueSheet) {
   return {
-    ...sheet,
     id: String(sheet.id),
     warehouseId: String(sheet.warehouseId),
+    externalId: sheet.externalId,
+    sourceHash: sheet.sourceHash,
+    sourceWarning: sheet.sourceWarning,
+    sourceDate: sheet.sourceDate,
+    hasSourceConflict: Boolean(sheet.sourceConflict),
+    canceledBySource: sheet.canceledBySource,
+    name: sheet.name,
+    sourceFileName: sheet.sourceFileName,
+    sourceFileHash: sheet.sourceFileHash,
+    status: sheet.status,
+    createdByUserId: sheet.createdByUserId,
+    processedByUserId: sheet.processedByUserId,
+    createdAt: sheet.createdAt,
+    processedAt: sheet.processedAt,
   };
 }
 export function lineProgress(
@@ -75,8 +88,13 @@ export function lineDto(
 ) {
   return {
     ...line,
+    orderError:
+      line.externalOrderId !== null && line.orderId === null
+        ? 'Заказ 1С не найден.'
+        : null,
     id: String(line.id),
     issueSheetId: String(line.issueSheetId),
+    kitLineId: line.kitLineId?.toString() ?? null,
     itemId: line.itemId?.toString() ?? null,
     storageLocationId: line.storageLocationId?.toString() ?? null,
     quantity: line.quantity.toString(),

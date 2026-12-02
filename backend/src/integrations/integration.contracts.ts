@@ -33,6 +33,7 @@ export interface IntegrationFlowHandler {
   readonly configVersions: readonly number[];
   readonly incomingActions: readonly string[];
   readonly actorPermissions?: readonly string[];
+  runScheduled?(sourceId: string, signal: AbortSignal): Promise<unknown>;
   readScheduleSummaries?(
     tx: Prisma.TransactionClient,
     flows: readonly { sourceId: string; config: Prisma.JsonValue }[],

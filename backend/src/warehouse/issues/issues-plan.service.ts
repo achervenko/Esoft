@@ -9,7 +9,7 @@ import { issueConflict } from './issues.model';
 @Injectable()
 export class WarehouseIssuePlanService {
   constructor(private readonly stock: WarehouseStockService) {}
-  async resolveItem(tx: Prisma.TransactionClient, input: IssueInput) {
+  private async resolveItem(tx: Prisma.TransactionClient, input: IssueInput) {
     const ids = input.positions.map((p) => p.balanceId);
     const balances = await tx.warehouseBalance.findMany({
       where: { id: { in: ids } },
@@ -55,7 +55,9 @@ export class WarehouseIssuePlanService {
       where: { id: { in: input.positions.map((p) => p.balanceId) } },
       include: {
         item: true,
-        storageLocation: { select: locationWithWarehouseSelect },
+        storageLocation: {
+          select: { ...locationWithWarehouseSelect, purpose: true },
+        },
       },
     });
     if (
@@ -64,7 +66,8 @@ export class WarehouseIssuePlanService {
         (b) =>
           b.itemId !== itemId ||
           !b.item.isActive ||
-          !b.storageLocation.isActive,
+          !b.storageLocation.isActive ||
+          b.storageLocation.purpose !== 'STANDARD',
       )
     )
       issueConflict(

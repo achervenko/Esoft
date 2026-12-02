@@ -1,6 +1,6 @@
 import { IntegrationFailure } from '../../integrations/integration-errors';
 import { BUSINESS_TIME_ZONE } from '../../application/business-date';
-import { invoiceTimestamp } from './one-c-invoices.validation';
+import { invoiceTimestamp } from '../../integrations/one-c-document-pages.validation';
 
 const minute = 60_000;
 

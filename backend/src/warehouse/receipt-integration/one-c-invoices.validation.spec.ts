@@ -4,7 +4,7 @@ import {
   validateInvoicePage,
   validateInvoicePageProgress,
   validateInvoicePeriod,
-} from './one-c-invoices.validation';
+} from '../../integrations/one-c-document-pages.validation';
 
 const start = '2026-11-14T07:00:00';
 const end = '2026-11-15T23:59:59';

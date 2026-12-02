@@ -1,3 +1,4 @@
+import { assertNoSourceConflict } from './issue-sheets-source-conflict';
 import { lockWarehouse } from '../storage-structure/storage-structure.policy';
 import { Injectable } from '@nestjs/common';
 import { type Prisma } from '@prisma/client';
@@ -12,11 +13,73 @@ import {
   lockIssueSheet,
   WarehouseIssueSheetTransactions,
 } from './issue-sheets-transaction.service';
-import { parseSheetLine, type SheetLineInput } from './issue-sheets.validation';
+import {
+  parseSheetLine,
+  type SheetLineInput,
+} from './issue-sheets-lines.validation';
 
 @Injectable()
 export class WarehouseIssueSheetLinesService {
   constructor(private readonly transactions: WarehouseIssueSheetTransactions) {}
+
+  restoreOrders(sheetValue: string, actor: string) {
+    return this.transactions.run(actor, async (tx) => {
+      const sheet = await lockIssueSheet(tx, parseWarehouseId(sheetValue));
+      assertNoSourceConflict(sheet);
+      return { restored: await this.restoreMissingOrders(tx, sheet, actor) };
+    });
+  }
+
+  async restoreMissingOrders(
+    tx: Prisma.TransactionClient,
+    sheet: { id: bigint; status: string },
+    actor: string,
+  ) {
+    if (sheet.status !== 'DRAFT' && sheet.status !== 'READY') return 0;
+    const rows = await tx.warehouseIssueSheetLine.findMany({
+      where: {
+        issueSheetId: sheet.id,
+        externalOrderId: { not: null },
+        orderId: null,
+      },
+      select: { id: true, externalOrderId: true },
+      orderBy: { rowNumber: 'asc' },
+    });
+    if (!rows.length) return 0;
+    const orders = await tx.customerOrder.findMany({
+      where: {
+        externalId: {
+          in: [
+            ...new Set(
+              rows.flatMap(({ externalOrderId }) =>
+                externalOrderId ? [externalOrderId] : [],
+              ),
+            ),
+          ],
+        },
+      },
+      select: { id: true, externalId: true },
+    });
+    const byExternalId = new Map(
+      orders.map((order) => [order.externalId, order.id]),
+    );
+    const restored: { lineId: string; orderId: string }[] = [];
+    for (const row of rows) {
+      const orderId =
+        row.externalOrderId && byExternalId.get(row.externalOrderId);
+      if (!orderId) continue;
+      await tx.warehouseIssueSheetLine.update({
+        where: { id: row.id },
+        data: { orderId },
+      });
+      restored.push({ lineId: String(row.id), orderId });
+    }
+    if (restored.length)
+      await this.transactions.writeAudit(tx, actor, sheet.id, null, {
+        restoredOrders: restored,
+      });
+    return restored.length;
+  }
   async validateReferences(
     tx: Prisma.TransactionClient,
     data: SheetLineInput,
@@ -70,6 +133,7 @@ export class WarehouseIssueSheetLinesService {
     const data = parseSheetLine(value, true);
     return this.transactions.run(actor, async (tx) => {
       const sheet = await lockIssueSheet(tx, sheetId);
+      assertNoSourceConflict(sheet);
       assertSheetOpen(sheet.status);
       await lockWarehouse(tx, sheet.warehouseId, true);
       await this.validateReferences(tx, data, sheet.warehouseId);
@@ -115,15 +179,21 @@ export class WarehouseIssueSheetLinesService {
     lineId: bigint,
   ) {
     const sheet = await lockIssueSheet(tx, sheetId);
+    assertNoSourceConflict(sheet);
     assertSheetOpen(sheet.status);
     const line = await tx.warehouseIssueSheetLine.findFirst({
       where: { id: lineId, issueSheetId: sheetId },
     });
     if (!line) sheetNotFound(true);
-    if (await tx.warehouseIssue.count({ where: { issueSheetLineId: lineId } }))
+    if (
+      (await tx.warehouseIssue.count({
+        where: { issueSheetLineId: lineId },
+      })) ||
+      (await tx.warehouseIssueSheetAllocation.count({ where: { lineId } }))
+    )
       sheetConflict(
         'WAREHOUSE_ISSUE_SHEET_LINE_STARTED',
-        'По строке уже началась выдача. Изменение и удаление запрещены.',
+        'По строке уже начался отбор или выдача. Изменение и удаление запрещены.',
       );
     return { sheet, line };
   }
@@ -138,6 +208,14 @@ export class WarehouseIssueSheetLinesService {
     const patch = parseSheetLine(value, false);
     return this.transactions.run(actor, async (tx) => {
       const { sheet, line } = await this.mutableLine(tx, sheetId, lineId);
+      if (
+        line.sourceAssembly !== null ||
+        (line.kitLineId !== null && patch.quantity !== undefined)
+      )
+        sheetConflict(
+          'WAREHOUSE_ISSUE_SHEET_KIT_STRUCTURE',
+          'Состав и количество комплекта определяются в 1С.',
+        );
       const next = { ...line, ...patch };
       // A different item takes its own unit unless an explicit snapshot was provided.
       if (
@@ -171,6 +249,11 @@ export class WarehouseIssueSheetLinesService {
       lineId = parseWarehouseId(lineValue);
     return this.transactions.run(actor, async (tx) => {
       const { sheet, line } = await this.mutableLine(tx, sheetId, lineId);
+      if (line.kitLineId !== null || line.sourceAssembly !== null)
+        sheetConflict(
+          'WAREHOUSE_ISSUE_SHEET_KIT_STRUCTURE',
+          'Состав комплекта определяется в 1С.',
+        );
       await tx.warehouseIssueSheetLine.delete({ where: { id: lineId } });
       await this.invalidateReady(tx, sheet);
       await this.transactions.writeAudit(

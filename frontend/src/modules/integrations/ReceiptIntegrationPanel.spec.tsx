@@ -46,6 +46,7 @@ function render(ui: ReactElement) {
     ),
   });
 }
+
 it("does not load integration data without the admin integration permission", () => {
   render(<ReceiptIntegrationPanel permissions={["warehouse.receipts.read"]} />);
   expect(screen.getByRole("alert")).toHaveTextContent("Недостаточно прав");
@@ -134,7 +135,10 @@ it.each(["header", "basic"])(
   },
 );
 
-it("enables invoice scheduling on an existing exchange and requires its start", async () => {
+it.each([
+  ["warehouse.receipts", "Автоматический импорт накладных"],
+  ["warehouse.issue-sheets", "Автоматический импорт листов сборки"],
+])("enables %s scheduling and requires its start", async (flowCode, label) => {
   const source = {
     id: "id",
     code: "code",
@@ -145,7 +149,7 @@ it("enables invoice scheduling on an existing exchange and requires its start", 
     isActive: true,
     flows: [
       {
-        flowCode: "warehouse.receipts",
+        flowCode,
         configVersion: 1,
         config: {},
         isActive: true,
@@ -164,13 +168,13 @@ it("enables invoice scheduling on an existing exchange and requires its start", 
   });
   render(<ReceiptIntegrationPanel permissions={["integrations.manage"]} />);
   fireEvent.click(await screen.findByRole("button", { name: "Настроить" }));
-  await screen.findByText("Расписание выключено");
-  expect(
-    await screen.findByText(/Последний успешный импорт/),
-  ).toHaveTextContent(/19\.11\.(?:2026|26).*01:30/);
-  fireEvent.click(
-    screen.getByRole("switch", { name: "Автоматический импорт накладных" }),
-  );
+  if (flowCode === "warehouse.receipts") {
+    await screen.findByText("Расписание выключено");
+    expect(
+      await screen.findByText(/Последний успешный импорт/),
+    ).toHaveTextContent(/19\.11\.(?:2026|26).*01:30/);
+  }
+  fireEvent.click(screen.getByRole("switch", { name: label }));
   expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/Начало первой синхронизации/), {
     target: { value: "2026-11-18T08:00:00+03:00" },
@@ -181,6 +185,7 @@ it("enables invoice scheduling on an existing exchange and requires its start", 
       expect.objectContaining({
         flows: [
           expect.objectContaining({
+            flowCode,
             config: {
               enabled: true,
               initialFrom: "2026-11-18T08:00:00+03:00",

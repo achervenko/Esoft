@@ -47,13 +47,14 @@ export function validateNotification(input: CreateNotification) {
       !validText(path, 2000) ||
       !/^#?\//.test(path) ||
       /^#?\/\//.test(path) ||
+      // eslint-disable-next-line no-control-regex -- Reject literal control characters in routes.
       /[\\\s\u0000-\u001f\u007f]/.test(path) ||
       /^#?\/(?:%2f|%5c)/i.test(path) ||
       /%0[09ad]|%5c/i.test(path)
     )
       invalid('Ссылка должна быть внутренним маршрутом ESoft.');
   }
-  return [...new Set(input.recipientIds)].sort();
+  return [...new Set<string>(input.recipientIds)].sort();
 }
 
 export function parseNotificationList(query: Record<string, unknown>) {

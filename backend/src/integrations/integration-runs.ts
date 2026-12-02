@@ -56,15 +56,20 @@ export async function listIntegrationRuns(
       ${where}
     `);
   }
-  if (includes('warehouse.receipts')) {
+  const warehouseFlows = [
+    'warehouse.receipts',
+    'warehouse.issue-sheets',
+  ].filter(includes);
+  if (warehouseFlows.length) {
     branches.push(Prisma.sql`
-      SELECT 'warehouse.receipts:' || r.id::text AS id,
-        'warehouse.receipts' AS "flowCode", s.name AS "sourceName",
+      SELECT r.flow_code || ':' || r.id::text AS id,
+        r.flow_code AS "flowCode", s.name AS "sourceName",
         r.started_at AS "startedAt", r.finished_at AS "finishedAt",
         r.outcome, r.error_code AS "errorCode", r.received, NULL::int AS changed,
         r.processed, r.skipped, r.errors
       FROM warehouse_invoice_sync_runs r JOIN integration_sources s ON s.id = r.source_id
       ${where}
+        AND r.flow_code IN (${Prisma.join(warehouseFlows)})
     `);
   }
   if (!branches.length) return { items: [], total: 0, limit };
@@ -92,7 +97,10 @@ export async function listIntegrationRuns(
     LIMIT ${limit} OFFSET ${offset}
   `;
   return {
-    items: rows.map(({ total: _total, ...row }) => row),
+    items: rows.map(({ total, ...row }) => {
+      void total;
+      return row;
+    }),
     total: Math.min(Number(rows[0]?.total ?? 0), 1000 * limit),
     limit,
   };

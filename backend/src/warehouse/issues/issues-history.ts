@@ -10,7 +10,12 @@ export type IssueHeaderSnapshot = {
   version: 1;
   warehouse: ReturnType<typeof warehouseDto>;
   issuedBy: { id: string; name: string };
-  issueSheet: { id: string; name: string; rowNumber: number } | null;
+  issueSheet: {
+    id: string;
+    name: string;
+    rowNumber: number;
+    kitRowNumber?: number;
+  } | null;
 };
 export type IssuePositionSnapshot = {
   item: ReturnType<typeof warehouseItemIdentityDto>;
@@ -36,6 +41,7 @@ export async function captureIssueHeader(
           where: { id: lineId },
           select: {
             rowNumber: true,
+            kitLine: { select: { rowNumber: true } },
             issueSheet: { select: { id: true, name: true } },
           },
         });
@@ -48,6 +54,7 @@ export async function captureIssueHeader(
           id: String(line.issueSheet.id),
           name: line.issueSheet.name,
           rowNumber: line.rowNumber,
+          ...(line.kitLine && { kitRowNumber: line.kitLine.rowNumber }),
         }
       : null,
   };

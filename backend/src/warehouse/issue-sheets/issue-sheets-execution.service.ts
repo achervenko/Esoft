@@ -1,138 +1,135 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type WarehouseIssueSheetLine } from '@prisma/client';
-import { parseWarehouseId } from '../catalog/catalog.validation';
-import { stockQuantity } from '../stock/stock.validation';
-import { assertStockTransaction } from '../stock/stock-locks';
-import { sheetConflict, sheetDto, sheetNotFound } from './issue-sheets.model';
-import {
-  lockIssueSheet,
-  WarehouseIssueSheetTransactions,
-} from './issue-sheets-transaction.service';
+import type { Prisma } from '@prisma/client';
+import { AuditLogService } from '../../audit/audit-log.service';
+import { recordIssue } from '../issues/issues-record';
+import type { IssuePlan } from '../issues/issues-plan.service';
+import { consumeReservation } from '../reservations/reservation-consume';
+import { WarehouseStockService } from '../stock/stock.service';
+import { locationWithWarehouseSelect } from '../storage-structure/storage-structure.dto';
+import { lockWarehouse } from '../storage-structure/storage-structure.policy';
+import { sheetConflict } from './issue-sheets.model';
+import { withAssemblyStock } from './issue-sheets-operation';
 
 @Injectable()
 export class WarehouseIssueSheetExecutionService {
-  constructor(private readonly transactions: WarehouseIssueSheetTransactions) {}
-  /** Issues must execute its entire write/stock operation in this callback and transaction.
-   * Lock order: sheet -> item/location -> balances; never acquire the sheet after stock locks.
-   */
-  async executeIssueForLine<T>(
+  constructor(
+    private readonly audit: AuditLogService,
+    private readonly stock: WarehouseStockService,
+  ) {}
+
+  async issuePickedStock(
     tx: Prisma.TransactionClient,
-    lineValue: string,
-    itemValue: string,
-    quantityValue: string,
-    actor: string,
-    execute: (
-      line: WarehouseIssueSheetLine & { warehouseId: bigint },
-    ) => Promise<T>,
-  ): Promise<T> {
-    const { sheet, line, lineId, itemId, quantity, before, total } =
-      await this.prepare(tx, lineValue, itemValue, quantityValue, actor);
-    const result = await execute(line);
-    const after = await total();
-    const mismatched = await tx.warehouseIssue.count({
-      where: {
-        issueSheetLineId: lineId,
-        OR: [
-          { warehouseId: { not: sheet.warehouseId } },
-          {
-            positions: {
-              some: {
-                balance: {
-                  storageLocation: { warehouseId: { not: sheet.warehouseId } },
-                },
-              },
-            },
-          },
-          { positions: { some: { balance: { itemId: { not: itemId } } } } },
-          { type: { not: 'ISSUE_SHEET' } },
-        ],
-      },
-    });
-    if (!after.equals(before.plus(quantity)) || mismatched)
-      sheetConflict(
-        'WAREHOUSE_ISSUE_SHEET_ISSUE_MISMATCH',
-        'Операция выдачи не соответствует заданию.',
-      );
-    if (sheet.status === 'READY') {
-      const updated = await tx.warehouseIssueSheet.update({
-        where: { id: sheet.id },
-        data: { status: 'IN_PROGRESS' },
-      });
-      await this.transactions.writeAudit(
-        tx,
-        actor,
-        sheet.id,
-        sheetDto(sheet),
-        sheetDto(updated),
-      );
-    }
-    return result;
-  }
-  private async prepare(
-    tx: Prisma.TransactionClient,
-    lineValue: string,
-    itemValue: string,
-    quantityValue: string,
+    sheet: { id: bigint; warehouseId: bigint },
     actor: string,
   ) {
-    const lineId = parseWarehouseId(lineValue),
-      itemId = parseWarehouseId(itemValue);
-    const quantity = stockQuantity(quantityValue);
-    assertStockTransaction(tx);
-    const [transaction] = await tx.$queryRaw<{ isolation: string }[]>`
-      SELECT current_setting('transaction_isolation') AS isolation
-    `;
-    if (transaction?.isolation !== 'read committed')
-      sheetConflict(
-        'WAREHOUSE_ISSUE_SHEET_ISOLATION_REQUIRED',
-        'Выдача по листу требует транзакцию ReadCommitted.',
-      );
-    await this.transactions.assertAccess(tx, actor);
-    const initial = await tx.warehouseIssueSheetLine.findUnique({
-      where: { id: lineId },
-      select: { issueSheetId: true },
+    const allocations = await tx.warehouseIssueSheetAllocation.findMany({
+      where: { line: { issueSheetId: sheet.id } },
+      include: {
+        line: { select: { itemId: true, orderId: true } },
+        reservation: { select: { itemId: true, orderId: true } },
+      },
+      orderBy: [
+        { itemId: 'asc' },
+        { assemblyLocationId: 'asc' },
+        { id: 'asc' },
+      ],
     });
-    if (!initial) sheetNotFound(true);
-    const sheet = await lockIssueSheet(tx, initial.issueSheetId);
-    if (!['READY', 'IN_PROGRESS'].includes(sheet.status))
-      sheetConflict(
-        'WAREHOUSE_ISSUE_SHEET_STATE',
-        'Лист не открыт для выдачи.',
-      );
-    const line = await tx.warehouseIssueSheetLine.findUnique({
-      where: { id: lineId },
+    if (!allocations.length) return;
+    await lockWarehouse(tx, sheet.warehouseId);
+    const locationsByItem = new Map<bigint, Set<string>>();
+    const allocationsByLine = new Map<bigint, typeof allocations>();
+    for (const row of allocations) {
+      const locations = locationsByItem.get(row.itemId) ?? new Set<string>();
+      locations.add(String(row.assemblyLocationId));
+      locationsByItem.set(row.itemId, locations);
+      const lineAllocations = allocationsByLine.get(row.lineId) ?? [];
+      lineAllocations.push(row);
+      allocationsByLine.set(row.lineId, lineAllocations);
+    }
+    for (const [itemId, locations] of locationsByItem)
+      await this.stock.lockBalances(tx, String(itemId), [...locations]);
+
+    const context = { tx, actorUserId: actor };
+    await withAssemblyStock(tx, async () => {
+      for (const [lineId, rows] of allocationsByLine) {
+        const itemId = rows[0].itemId;
+        const positions = new Map<bigint, IssuePlan['positions'][number]>();
+        for (const row of rows) {
+          const locationId = row.assemblyLocationId;
+          if (
+            row.line.itemId !== itemId ||
+            row.itemId !== itemId ||
+            (row.reservationId &&
+              (row.reservation?.itemId !== itemId ||
+                row.reservation.orderId !== row.line.orderId))
+          )
+            sheetConflict(
+              'WAREHOUSE_ISSUE_SHEET_ISSUE_MISMATCH',
+              'Закрепление не соответствует строке листа.',
+            );
+
+          const balance = await tx.warehouseBalance.findUnique({
+            where: {
+              itemId_storageLocationId: {
+                itemId,
+                storageLocationId: locationId,
+              },
+            },
+            include: {
+              item: true,
+              storageLocation: {
+                select: { ...locationWithWarehouseSelect, purpose: true },
+              },
+            },
+          });
+          if (
+            !balance ||
+            balance.storageLocation.purpose !== 'ASSEMBLY' ||
+            balance.storageLocation.warehouseId !== sheet.warehouseId
+          )
+            sheetConflict(
+              'WAREHOUSE_ISSUE_SHEET_ISSUE_MISMATCH',
+              'Остаток на месте сборки не соответствует листу.',
+            );
+
+          if (row.reservationId)
+            await consumeReservation(this.audit, this.stock, context, {
+              reservationId: row.reservationId,
+              locationId: String(locationId),
+              quantity: row.quantity,
+            });
+          else
+            await this.stock.issueStock(
+              context,
+              String(itemId),
+              String(locationId),
+              row.quantity,
+            );
+
+          positions.set(balance.id, {
+            balance,
+            quantity: row.quantity.plus(
+              positions.get(balance.id)?.quantity ?? 0,
+            ),
+          });
+        }
+
+        await recordIssue(
+          tx,
+          this.audit,
+          actor,
+          {
+            warehouseId: sheet.warehouseId,
+            itemId,
+            positions: [...positions.values()],
+          },
+          lineId,
+          null,
+        );
+      }
     });
-    if (!line) sheetNotFound(true);
-    if (
-      line.itemId !== itemId ||
-      line.matchingStatus !== 'MATCHED' ||
-      line.error?.trim()
-    )
-      sheetConflict(
-        'WAREHOUSE_ISSUE_SHEET_ITEM_MISMATCH',
-        'Выдача не соответствует строке задания.',
-      );
-    const total = async () =>
-      (
-        await tx.warehouseIssuePosition.aggregate({
-          where: { issue: { issueSheetLineId: lineId } },
-          _sum: { quantity: true },
-        })
-      )._sum.quantity ?? new Prisma.Decimal(0);
-    const before = await total();
-    if (before.plus(quantity).gt(line.quantity))
-      sheetConflict(
-        'WAREHOUSE_ISSUE_SHEET_OVERISSUED',
-        'Количество превышает остаток задания.',
-      );
-    return {
-      sheet,
-      line: { ...line, warehouseId: sheet.warehouseId },
-      lineId,
-      itemId,
-      quantity,
-      before,
-      total,
-    };
+    await tx.warehouseIssueSheetAllocation.deleteMany({
+      where: { line: { issueSheetId: sheet.id } },
+    });
   }
 }

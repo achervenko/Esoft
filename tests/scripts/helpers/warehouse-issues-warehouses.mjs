@@ -163,19 +163,12 @@ export async function verifyWarehouseIssuesWarehouses(context) {
   await sheets.markReady(sheet.id, keeper.id);
   assert.equal((await sheetQueries.list({ warehouseId: a })).total, 1);
   assert.equal((await sheetQueries.list({ warehouseId: b })).total, 0);
-  const foreignSheetInput = payload({ balances: [foreignBalance] }, ["1"], {
-    type: "ISSUE_SHEET",
-    issueSheetLineId: line.id,
-  });
   await assert.rejects(
-    service.createIssueFromSheet(foreignSheetInput, keeper.id),
-    code("WAREHOUSE_ISSUE_SHEET_WAREHOUSE_MISMATCH"),
+    context.pick(sheet.id, line.id, foreignLocation.id, "1"),
+    code("WAREHOUSE_ISSUE_SHEET_PICK_LOCATION_INVALID"),
   );
-  const issued = await service.createIssueFromSheet(
-    payload(f, ["1"], { type: "ISSUE_SHEET", issueSheetLineId: line.id }),
-    keeper.id,
-  );
-  assert.equal(issued.warehouseId, a);
+  await context.pick(sheet.id, line.id, f.balances[0].storageLocationId, "1");
+  await sheets.finalize(sheet.id, keeper.id);
   assert.equal(
     (await sheetQueries.lines(sheet.id, {})).items[0].issuedQuantity,
     "1",

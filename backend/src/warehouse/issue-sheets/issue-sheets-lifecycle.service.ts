@@ -1,3 +1,5 @@
+import { assertNoSourceConflict } from './issue-sheets-source-conflict';
+import { WarehouseIssueSheetExecutionService } from './issue-sheets-execution.service';
 import { lockWarehouse } from '../storage-structure/storage-structure.policy';
 import { Injectable } from '@nestjs/common';
 import { AuditAction } from '@prisma/client';
@@ -9,13 +11,14 @@ import {
   WarehouseIssueSheetTransactions,
 } from './issue-sheets-transaction.service';
 import { WarehouseIssueSheetLinesService } from './issue-sheets-lines.service';
-import { parseCreateSheet } from './issue-sheets.validation';
+import { parseCreateSheet } from './issue-sheets-lines.validation';
 
 @Injectable()
 export class WarehouseIssueSheetLifecycleService {
   constructor(
     private readonly transactions: WarehouseIssueSheetTransactions,
     private readonly lines: WarehouseIssueSheetLinesService,
+    private readonly execution: WarehouseIssueSheetExecutionService,
   ) {}
   create(value: unknown, actor: string) {
     const data = parseCreateSheet(value);
@@ -40,6 +43,7 @@ export class WarehouseIssueSheetLifecycleService {
     const id = parseWarehouseId(value);
     return this.transactions.run(actor, async (tx) => {
       const sheet = await lockIssueSheet(tx, id);
+      assertNoSourceConflict(sheet);
       assertSheetOpen(sheet.status);
       if (!['DRAFT', 'READY'].includes(sheet.status))
         sheetConflict('WAREHOUSE_ISSUE_SHEET_STATE', 'Лист уже исполняется.');
@@ -54,8 +58,17 @@ export class WarehouseIssueSheetLifecycleService {
           'Добавьте хотя бы одну строку.',
         );
       for (const line of lines) {
+        if (line.sourceAssembly !== null) {
+          if (!lines.some(({ kitLineId }) => kitLineId === line.id))
+            sheetConflict(
+              'WAREHOUSE_ISSUE_SHEET_NOT_READY',
+              'Повторите импорт, чтобы загрузить компоненты комплекта.',
+            );
+          continue;
+        }
         if (
           !line.itemId ||
+          (line.externalOrderId !== null && line.orderId === null) ||
           line.quantity.lte(0) ||
           line.matchingStatus !== 'MATCHED' ||
           line.error?.trim()
@@ -85,6 +98,7 @@ export class WarehouseIssueSheetLifecycleService {
     const id = parseWarehouseId(value);
     return this.transactions.run(actor, async (tx) => {
       const sheet = await lockIssueSheet(tx, id);
+      assertNoSourceConflict(sheet);
       if (['PROCESSED', 'PROCESSED_WITH_SHORTAGE'].includes(sheet.status))
         return sheetDto(sheet);
       if (!['READY', 'IN_PROGRESS'].includes(sheet.status))
@@ -92,6 +106,7 @@ export class WarehouseIssueSheetLifecycleService {
           'WAREHOUSE_ISSUE_SHEET_STATE',
           'Завершить можно только подготовленный или исполняемый лист.',
         );
+      await this.execution.issuePickedStock(tx, sheet, actor);
       const lines = await getLineProgress(tx, id);
       if (!lines.length)
         sheetConflict(
@@ -124,6 +139,7 @@ export class WarehouseIssueSheetLifecycleService {
     const id = parseWarehouseId(value);
     return this.transactions.run(actor, async (tx) => {
       const sheet = await lockIssueSheet(tx, id);
+      assertNoSourceConflict(sheet);
       if (sheet.status === 'CANCELLED') return sheetDto(sheet);
       if (
         !['DRAFT', 'READY'].includes(sheet.status) ||

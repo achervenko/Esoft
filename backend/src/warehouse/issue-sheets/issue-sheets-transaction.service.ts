@@ -3,6 +3,7 @@ import { AuditAction, AuditModule, Prisma } from '@prisma/client';
 import { AuditLogService } from '../../audit/audit-log.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hasPermission } from '../../auth/permission-policy';
+import { assertTransactionPermission } from '../../auth/transaction-permission';
 import { assertStockTransaction } from '../stock/stock-locks';
 import { findSheet } from './issue-sheets-query.service';
 import { sheetNotFound } from './issue-sheets.model';
@@ -41,10 +42,21 @@ export class WarehouseIssueSheetTransactions {
         message: 'Нет доступа к листам выдачи.',
       });
   }
-  run<T>(actor: string, execute: (tx: Prisma.TransactionClient) => Promise<T>) {
+  run<T>(
+    actor: string,
+    execute: (tx: Prisma.TransactionClient) => Promise<T>,
+    sourceCode?: string,
+  ) {
     return this.prisma.$transaction(
       async (tx) => {
-        await this.assertAccess(tx, actor);
+        if (sourceCode)
+          await assertTransactionPermission(
+            tx,
+            actor,
+            'warehouse.issue-sheets.manage',
+            sourceCode,
+          );
+        else await this.assertAccess(tx, actor);
         return execute(tx);
       },
       {

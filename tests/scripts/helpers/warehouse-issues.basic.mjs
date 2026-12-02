@@ -27,10 +27,7 @@ export async function verifyWarehouseIssuesBasic(context) {
     service.createIssue(payload(base, ["1"]), denied.id),
     code("FORBIDDEN"),
   );
-  const manual = await service.createManualIssue(
-    payload(base, ["25"]),
-    keeper.id,
-  );
+  const manual = await service.createIssue(payload(base, ["25"]), keeper.id);
   assert.equal(manual.type, "MANUAL");
   assert.equal(manual.issueSheetLineId, null);
   assert.equal(manual.issuedByUserId, keeper.id);

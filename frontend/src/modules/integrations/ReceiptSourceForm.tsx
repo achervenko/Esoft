@@ -41,6 +41,8 @@ export function ReceiptSourceForm({
     showSchedule,
     credentials,
     schedule,
+    showSheetSchedule,
+    sheetSchedule,
   } = useReceiptSourceForm(source, availableFlows, onSaved);
   return (
     <AdminModal
@@ -88,6 +90,12 @@ export function ReceiptSourceForm({
             />
           </label>
           {showSchedule && <InvoiceScheduleFields {...schedule} />}
+          {showSheetSchedule && (
+            <InvoiceScheduleFields
+              {...sheetSchedule}
+              label="Автоматический импорт листов сборки"
+            />
+          )}
         </fieldset>
         {error && <Notice tone="error">{error}</Notice>}
         <AdminFormActions

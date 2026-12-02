@@ -5,11 +5,7 @@ import { issueForbidden } from './issues.model';
 
 @Injectable()
 export class WarehouseIssuesAccessService {
-  async assertAccess(
-    tx: Prisma.TransactionClient,
-    actor: string,
-    fromSheet = false,
-  ) {
+  async assertAccess(tx: Prisma.TransactionClient, actor: string) {
     if (!actor || typeof actor !== 'string') issueForbidden();
     const [user] = await tx.$queryRaw<
       { role: string | null; banned: boolean | null }[]
@@ -17,8 +13,7 @@ export class WarehouseIssuesAccessService {
     if (
       !user ||
       user.banned ||
-      !hasPermission(user.role, 'warehouse.issues.manage') ||
-      (fromSheet && !hasPermission(user.role, 'warehouse.issue-sheets.manage'))
+      !hasPermission(user.role, 'warehouse.issues.manage')
     )
       issueForbidden();
   }

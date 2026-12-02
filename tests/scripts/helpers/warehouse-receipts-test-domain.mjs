@@ -127,6 +127,7 @@ export async function createReceiptTestDomain(prisma, audit) {
       prisma,
       audit,
       warehouseNotifications,
+      catalog,
     ),
     importer = new WarehouseReceiptImportService(
       audit,

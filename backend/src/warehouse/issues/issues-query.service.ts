@@ -32,7 +32,11 @@ export class WarehouseIssuesQueryService {
         const balances = await tx.warehouseBalance.findMany({
           where: {
             itemId: q.itemId,
-            storageLocation: { isActive: true, warehouseId: q.warehouseId },
+            storageLocation: {
+              isActive: true,
+              purpose: 'STANDARD',
+              warehouseId: q.warehouseId,
+            },
           },
           include: {
             storageLocation: { select: locationWithWarehouseSelect },

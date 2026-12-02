@@ -329,6 +329,7 @@ export async function receiptsImportCancellation(c, t) {
           },
         },
         c.warehouseNotifications,
+        c.catalog,
       );
       await assert.rejects(
         failing.resolve(receipt.id, body, c.admin.id),

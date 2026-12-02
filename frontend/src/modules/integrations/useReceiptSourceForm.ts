@@ -32,30 +32,17 @@ export function useReceiptSourceForm(
   const receiptsFlow = source?.flows.find(
     (flow) => flow.flowCode === "warehouse.receipts",
   );
-  const [scheduleEnabled, setScheduleEnabled] = useState(
-    receiptsFlow?.config.enabled === true,
+  const sheetsFlow = source?.flows.find(
+    (flow) => flow.flowCode === "warehouse.issue-sheets",
   );
-  const [scheduleInterval, setScheduleInterval] = useState(
-    String(
-      receiptsFlow?.config.intervalSeconds ??
-        (typeof receiptsFlow?.config.intervalMinutes === "number"
-          ? receiptsFlow.config.intervalMinutes * 60
-          : 30),
-    ),
+  const schedule = useScheduleFields(
+    receiptsFlow,
+    receiptsFlow ? source?.code : undefined,
   );
-  const [schedulePeriod, setSchedulePeriod] = useState(
-    String(receiptsFlow?.config.periodMinutes ?? 60),
-  );
-  const [scheduleOverlap, setScheduleOverlap] = useState(
-    String(receiptsFlow?.config.overlapMinutes ?? 15),
-  );
-  const [scheduleInitial, setScheduleInitial] = useState(
-    String(receiptsFlow?.config.initialFrom ?? ""),
-  );
-  const [scheduleTimezone, setScheduleTimezone] = useState(
-    String(receiptsFlow?.config.timezone ?? BUSINESS_TIME_ZONE),
-  );
+  const sheetSchedule = useScheduleFields(sheetsFlow);
   const showSchedule = !!source && selectedFlows.includes("warehouse.receipts");
+  const showSheetSchedule =
+    !!source && selectedFlows.includes("warehouse.issue-sheets");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef(false);
@@ -76,7 +63,12 @@ export function useReceiptSourceForm(
     !name.trim() ||
     !baseUrl.trim() ||
     invalidCredentials ||
-    (showSchedule && scheduleEnabled && !scheduleInitial.trim());
+    (showSchedule &&
+      schedule.scheduleEnabled &&
+      !schedule.scheduleInitial.trim()) ||
+    (showSheetSchedule &&
+      sheetSchedule.scheduleEnabled &&
+      !sheetSchedule.scheduleInitial.trim());
 
   function changeAuthMode(mode: string) {
     setAuthMode(mode);
@@ -113,18 +105,10 @@ export function useReceiptSourceForm(
                 lastErrorCode: null,
               }),
               ...(flowCode === "warehouse.receipts" && showSchedule
-                ? {
-                    config: {
-                      enabled: scheduleEnabled,
-                      intervalSeconds: Number(scheduleInterval),
-                      periodMinutes: Number(schedulePeriod),
-                      overlapMinutes: Number(scheduleOverlap),
-                      timezone: scheduleTimezone.trim(),
-                      ...(scheduleInitial.trim()
-                        ? { initialFrom: scheduleInitial.trim() }
-                        : {}),
-                    },
-                  }
+                ? { config: schedule.config }
+                : {}),
+              ...(flowCode === "warehouse.issue-sheets" && showSheetSchedule
+                ? { config: sheetSchedule.config }
                 : {}),
               isActive: selectedFlows.includes(flowCode),
             }) satisfies IntegrationFlow,
@@ -172,20 +156,59 @@ export function useReceiptSourceForm(
       setAuthorization,
       headerTooLong: accessHeader.length > 2000,
     },
-    schedule: {
-      scheduleEnabled,
-      setScheduleEnabled,
-      scheduleInitial,
-      setScheduleInitial,
-      scheduleTimezone,
-      setScheduleTimezone,
-      scheduleInterval,
-      setScheduleInterval,
-      schedulePeriod,
-      setSchedulePeriod,
-      scheduleOverlap,
-      setScheduleOverlap,
-      statusCode: receiptsFlow ? source?.code : undefined,
+    schedule,
+    sheetSchedule,
+    showSheetSchedule,
+  };
+}
+
+function useScheduleFields(flow?: IntegrationFlow, statusCode?: string) {
+  const [scheduleEnabled, setScheduleEnabled] = useState(
+    flow?.config.enabled === true,
+  );
+  const [scheduleInterval, setScheduleInterval] = useState(
+    String(
+      flow?.config.intervalSeconds ??
+        (typeof flow?.config.intervalMinutes === "number"
+          ? flow.config.intervalMinutes * 60
+          : 30),
+    ),
+  );
+  const [schedulePeriod, setSchedulePeriod] = useState(
+    String(flow?.config.periodMinutes ?? 60),
+  );
+  const [scheduleOverlap, setScheduleOverlap] = useState(
+    String(flow?.config.overlapMinutes ?? 15),
+  );
+  const [scheduleInitial, setScheduleInitial] = useState(
+    String(flow?.config.initialFrom ?? ""),
+  );
+  const [scheduleTimezone, setScheduleTimezone] = useState(
+    String(flow?.config.timezone ?? BUSINESS_TIME_ZONE),
+  );
+  return {
+    scheduleEnabled,
+    setScheduleEnabled,
+    scheduleInitial,
+    setScheduleInitial,
+    scheduleTimezone,
+    setScheduleTimezone,
+    scheduleInterval,
+    setScheduleInterval,
+    schedulePeriod,
+    setSchedulePeriod,
+    scheduleOverlap,
+    setScheduleOverlap,
+    statusCode,
+    config: {
+      enabled: scheduleEnabled,
+      intervalSeconds: Number(scheduleInterval),
+      periodMinutes: Number(schedulePeriod),
+      overlapMinutes: Number(scheduleOverlap),
+      timezone: scheduleTimezone.trim(),
+      ...(scheduleInitial.trim()
+        ? { initialFrom: scheduleInitial.trim() }
+        : {}),
     },
   };
 }

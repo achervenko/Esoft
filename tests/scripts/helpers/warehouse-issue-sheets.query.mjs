@@ -2,17 +2,8 @@ import assert from "node:assert/strict";
 import { code } from "./warehouse-issue-sheets-test-context.mjs";
 
 export async function verifyIssueSheetsQuery(context) {
-  const {
-    prisma,
-    service,
-    queries,
-    actor,
-    item,
-    location,
-    create,
-    add,
-    issue,
-  } = context;
+  const { prisma, service, queries, actor, item, location, create, add, pick } =
+    context;
   const sheet = await create("100%_Лист");
   const foreignWarehouse = await prisma.warehouse.create({
     data: { name: "Другой склад" },
@@ -42,12 +33,12 @@ export async function verifyIssueSheetsQuery(context) {
   );
   const line = await add(sheet);
   await service.markReady(sheet.id, actor.id);
-  await issue(line, "15");
+  await pick(sheet, line, "15");
   await service.finalize(sheet.id, actor.id);
   const complete = await create("Полный");
   const completeLine = await add(complete, "2.125");
   await service.markReady(complete.id, actor.id);
-  await issue(completeLine, "2.125");
+  await pick(complete, completeLine, "2.125");
   await service.finalize(complete.id, actor.id);
   const unmatched = await create("Ошибки");
   await add(unmatched, "3", {

@@ -20,6 +20,7 @@ import { invoiceSchedulePresentation } from "./invoice-schedule-presentation";
 
 const flows = [
   { value: "warehouse.receipts", label: "Приходы склада" },
+  { value: "warehouse.issue-sheets", label: "Листы сборки" },
   { value: "orders.customers", label: "Заказы клиентов" },
 ];
 const outcomes = [
@@ -36,8 +37,10 @@ const all = { value: "", label: "Все" };
 
 export function IntegrationRunsSection({
   sources,
+  sourceRevision = 0,
 }: {
   sources: ReceiptSource[];
+  sourceRevision?: number;
 }) {
   const [today] = useState(getBusinessTodayDateString);
   const [from, setFrom] = useState(today);
@@ -52,7 +55,7 @@ export function IntegrationRunsSection({
   if (flow) params.set("flow", flow);
   if (outcome) params.set("outcome", outcome);
   const list = useIncrementalList<IntegrationRun>({
-    queryKey: `${revision}:${params}`,
+    queryKey: `${revision}:${sourceRevision}:${params}`,
     enabled: valid,
     getKey: (row) => row.id,
     loadPage: (offset, signal) => {

@@ -1,9 +1,14 @@
 import { IntegrationFailure } from '../../integrations/integration-errors';
 import type { OneCInvoicePeriodImportService } from './one-c-invoice-period-import.service';
 
-type Result = Awaited<
-  ReturnType<OneCInvoicePeriodImportService['importPeriod']>
->;
+type Result = {
+  outcome: 'SUCCESS' | 'FAILED' | 'PARTIAL_FAILURE';
+  documents: {
+    id: string;
+    outcome: 'PROCESSED' | 'FAILED' | 'SUPERSEDED';
+    code?: string;
+  }[];
+};
 type WindowResult = {
   outcome: Result['outcome'];
   errorCode: string | null;
@@ -13,9 +18,45 @@ type WindowResult = {
   errors: number;
 };
 
-export async function importScheduledInvoiceWindow(
+export function importScheduledInvoiceWindow(
   importer: OneCInvoicePeriodImportService,
   code: string,
+  from: Date,
+  to: Date,
+  format: (date: Date) => string,
+  signal: AbortSignal,
+  beforeRead: () => Promise<void>,
+) {
+  return importScheduledDocumentWindow(
+    async (period) => {
+      const result = await importer.importPeriod(
+        code,
+        period,
+        signal,
+        beforeRead,
+      );
+      return {
+        outcome: result.outcome,
+        documents: result.documents.map(({ invoiceId, outcome, code }) => ({
+          id: invoiceId,
+          outcome,
+          code,
+        })),
+      };
+    },
+    from,
+    to,
+    format,
+    signal,
+    beforeRead,
+  );
+}
+
+export async function importScheduledDocumentWindow(
+  importPeriod: (period: {
+    dateFrom: string;
+    dateTo: string;
+  }) => Promise<Result>,
   from: Date,
   to: Date,
   format: (date: Date) => string,
@@ -40,19 +81,15 @@ export async function importScheduledInvoiceWindow(
     const dateTo = new Date(lastLocal + fold).toISOString().slice(0, 19);
     let result: Result;
     try {
-      result = await importer.importPeriod(
-        code,
-        { dateFrom, dateTo },
-        signal,
-        beforeRead,
-      );
+      result = await importPeriod({ dateFrom, dateTo });
     } catch (error) {
       const middle =
         Math.floor((first.getTime() + last.getTime()) / 2000) * 1000;
       if (
         !(error instanceof IntegrationFailure) ||
         (error.code !== 'ONE_C_INVOICES_RESPONSE_LIMIT' &&
-          error.code !== 'ONE_C_INVOICES_TIMEOUT') ||
+          error.code !== 'ONE_C_INVOICES_TIMEOUT' &&
+          error.code !== 'ONE_C_ISSUE_SHEETS_TIMEOUT') ||
         middle <= first.getTime() ||
         dateFrom === dateTo
       )
@@ -62,7 +99,7 @@ export async function importScheduledInvoiceWindow(
       return;
     }
     for (const document of result.documents)
-      documents.set(document.invoiceId, document);
+      documents.set(document.id, document);
     if (result.outcome !== 'SUCCESS') {
       outcome = [...documents.values()].some(
         (document) => document.outcome === 'PROCESSED',

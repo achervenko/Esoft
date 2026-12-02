@@ -1,15 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, WarehouseIssueSheetLine } from '@prisma/client';
 import { WarehouseIssueSheetLinesService } from './issue-sheets-lines.service';
 import { WarehouseIssueSheetLifecycleService } from './issue-sheets-lifecycle.service';
-import { WarehouseIssueSheetExecutionService } from './issue-sheets-execution.service';
 
 @Injectable()
 export class WarehouseIssueSheetsService {
   constructor(
     private readonly lines: WarehouseIssueSheetLinesService,
     private readonly lifecycle: WarehouseIssueSheetLifecycleService,
-    private readonly execution: WarehouseIssueSheetExecutionService,
   ) {}
   create(value: unknown, actor: string) {
     return this.lifecycle.create(value, actor);
@@ -26,29 +23,13 @@ export class WarehouseIssueSheetsService {
   markReady(id: string, actor: string) {
     return this.lifecycle.markReady(id, actor);
   }
+  restoreOrders(id: string, actor: string) {
+    return this.lines.restoreOrders(id, actor);
+  }
   finalize(id: string, actor: string) {
     return this.lifecycle.finalize(id, actor);
   }
   cancel(id: string, actor: string) {
     return this.lifecycle.cancel(id, actor);
-  }
-  executeIssueForLine<T>(
-    tx: Prisma.TransactionClient,
-    lineId: string,
-    itemId: string,
-    quantity: string,
-    actor: string,
-    execute: (
-      line: WarehouseIssueSheetLine & { warehouseId: bigint },
-    ) => Promise<T>,
-  ) {
-    return this.execution.executeIssueForLine(
-      tx,
-      lineId,
-      itemId,
-      quantity,
-      actor,
-      execute,
-    );
   }
 }

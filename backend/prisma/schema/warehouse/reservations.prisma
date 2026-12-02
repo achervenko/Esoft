@@ -10,6 +10,7 @@ model WarehouseReservationRequest {
 }
 
 model WarehouseReservation {
+  assemblyAllocations WarehouseIssueSheetAllocation[]
   id          String                           @id @db.Uuid
   orderId     String                           @map("order_id") @db.Uuid
   order       CustomerOrder                    @relation(fields: [orderId], references: [id], onDelete: Restrict)

@@ -47,7 +47,7 @@ test(
       });
       assert.equal(result.ok, true, result.stdout + result.stderr);
       const prisma = new PrismaClient({
-        adapter: new PrismaPg({ connectionString: url }),
+        adapter: new PrismaPg({ connectionString: url, max: 1 }),
       });
       try {
         await verifyWarehouseIssues(prisma, t);

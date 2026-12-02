@@ -43,20 +43,34 @@ export async function createIssueSheetsTestContext(prisma) {
   const { WarehouseIssueSheetExecutionService } = load(
     "warehouse/issue-sheets/issue-sheets-execution.service.js",
   );
-  const makeService = (txs) => {
-    const lines = new WarehouseIssueSheetLinesService(txs);
-    return new WarehouseIssueSheetsService(
-      lines,
-      new WarehouseIssueSheetLifecycleService(txs, lines),
-      new WarehouseIssueSheetExecutionService(txs),
-    );
-  };
-  const service = makeService(transactions);
-  const queries = new WarehouseIssueSheetsQueryService(prisma);
   const stock = new WarehouseStockService(
     new WarehouseStockQueryService(prisma),
     audit,
   );
+  const { WarehouseIssueSheetPickingService } = load(
+    "warehouse/issue-sheets/issue-sheets-picking.service.js",
+  );
+  const { WarehouseReservationManager } = load(
+    "warehouse/reservations/reservation-manager.service.js",
+  );
+  const picking = new WarehouseIssueSheetPickingService(
+    transactions,
+    stock,
+    new WarehouseReservationManager(audit, stock),
+  );
+  const makeService = (txs) => {
+    const lines = new WarehouseIssueSheetLinesService(txs);
+    return new WarehouseIssueSheetsService(
+      lines,
+      new WarehouseIssueSheetLifecycleService(
+        txs,
+        lines,
+        new WarehouseIssueSheetExecutionService(audit, stock),
+      ),
+    );
+  };
+  const service = makeService(transactions);
+  const queries = new WarehouseIssueSheetsQueryService(prisma);
   const actor = await prisma.user.create({
     data: {
       id: `${namespace}-keeper`,
@@ -117,66 +131,58 @@ export async function createIssueSheetsTestContext(prisma) {
       },
       actor.id,
     );
-  const issue = (line, quantity, extra = {}, executor = service) =>
-    prisma.$transaction(
-      (tx) =>
-        executor.executeIssueForLine(
-          tx,
-          line.id,
-          String(item.id),
-          quantity,
-          actor.id,
-          async (current) => {
-            await stock.issueStock(
-              { tx, actorUserId: actor.id },
-              String(item.id),
-              String(location.id),
-              quantity,
-            );
-            const data = {
-              warehouseId: location.warehouseId,
-              type: "ISSUE_SHEET",
-              issueSheetLineId: BigInt(line.id),
-              issuedByUserId: actor.id,
-              ...extra,
-            };
-            const savedBalance = await tx.warehouseBalance.findUniqueOrThrow({
-              where: { id: balance.id },
-              select: balanceSelect,
-            });
-            const snapshot = await captureIssueHeader(
-              tx,
-              data.issuedByUserId,
-              data.issueSheetLineId,
-              {
-                warehouseId: data.warehouseId,
-              },
-            );
-            const positionSnapshot = captureIssuePosition({
-              balance: savedBalance,
-            });
-            return tx.warehouseIssue.create({
-              data: {
-                ...data,
-                snapshot,
-                searchText: issueHistorySearch(
-                  snapshot,
-                  [positionSnapshot],
-                  data.comment ?? null,
-                ),
-                positions: {
-                  create: {
-                    snapshot: positionSnapshot,
-                    balanceId: balance.id,
-                    quantity,
-                  },
-                },
-              },
-            });
-          },
-        ),
-      { timeout: 15000 },
+  const assembly = await prisma.warehouseStorageLocation.create({
+    data: {
+      name: "Assembly",
+      purpose: "ASSEMBLY",
+      warehouseId: location.warehouseId,
+    },
+  });
+  const pick = (sheet, line, quantity) =>
+    picking.pick(
+      sheet.id,
+      line.id,
+      {
+        requestKey: randomUUID(),
+        fromLocationId: String(location.id),
+        quantity,
+      },
+      actor.id,
     );
+  const seedHistoricalIssue = (line, quantity) =>
+    prisma.$transaction(async (tx) => {
+      await stock.issueStock(
+        { tx, actorUserId: actor.id },
+        String(item.id),
+        String(location.id),
+        quantity,
+      );
+      const savedBalance = await tx.warehouseBalance.findUniqueOrThrow({
+        where: { id: balance.id },
+        select: balanceSelect,
+      });
+      const snapshot = await captureIssueHeader(tx, actor.id, BigInt(line.id), {
+        warehouseId: location.warehouseId,
+      });
+      const positionSnapshot = captureIssuePosition({ balance: savedBalance });
+      await tx.warehouseIssue.create({
+        data: {
+          warehouseId: location.warehouseId,
+          type: "ISSUE_SHEET",
+          issuedByUserId: actor.id,
+          issueSheetLineId: BigInt(line.id),
+          snapshot,
+          searchText: issueHistorySearch(snapshot, [positionSnapshot], null),
+          positions: {
+            create: {
+              snapshot: positionSnapshot,
+              balanceId: balance.id,
+              quantity,
+            },
+          },
+        },
+      });
+    });
   const stockQuantity = async () =>
     (
       await prisma.warehouseBalance.findUniqueOrThrow({
@@ -197,7 +203,9 @@ export async function createIssueSheetsTestContext(prisma) {
     balance,
     create,
     add,
-    issue,
+    assembly,
+    pick,
+    seedHistoricalIssue,
     stockQuantity,
     makeService,
     WarehouseIssueSheetTransactions,

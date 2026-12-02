@@ -5,45 +5,21 @@ import { code } from "./warehouse-issues-test-context.mjs";
 export async function verifyWarehouseIssuesIdempotency(context) {
   const {
     prisma,
-    warehouse,
     fixture,
     payload,
     service,
-    sheets,
     keeper,
     admin,
     balanceQuantity,
     createBrokenService,
   } = context;
   const broken = createBrokenService();
-  const forSheet = await fixture(["20"]);
-  const sheet = await sheets.create(
-    { name: "Replay sheet", warehouseId: String(warehouse.id) },
-    keeper.id,
-  );
-  const line = await sheets.addLine(
-    sheet.id,
-    {
-      itemId: String(forSheet.item.id),
-      quantity: "10",
-      rowNumber: 1,
-      matchingStatus: "MATCHED",
-    },
-    keeper.id,
-  );
-  await sheets.markReady(sheet.id, keeper.id);
-  const sheetInput = payload(forSheet, ["7"], {
-    type: "ISSUE_SHEET",
-    issueSheetLineId: line.id,
-  });
-  const sheetIssue = await service.createIssueFromSheet(sheetInput, keeper.id);
-  await sheets.finalize(sheet.id, keeper.id);
   // Successful retries return the exact saved JSON and never repeat effects.
   const replayFixture = await fixture(["100", "100"]);
   const replayInput = payload(replayFixture, ["5", "2"], {
     comment: " Replay ",
   });
-  const replayFirst = await service.createManualIssue(replayInput, keeper.id);
+  const replayFirst = await service.createIssue(replayInput, keeper.id);
   const replayIssues = await prisma.warehouseIssue.count();
   const replayAudits = await prisma.auditLog.count();
   const replaySecond = await service.createIssue(
@@ -104,15 +80,6 @@ export async function verifyWarehouseIssuesIdempotency(context) {
   assert.equal(
     await balanceQuantity(differentRaceFixture.balances[0].id),
     "95",
-  );
-  // Replay bypasses closed sheet/consumed requirement, but a new command does not.
-  assert.deepEqual(
-    await service.createIssueFromSheet(sheetInput, keeper.id),
-    sheetIssue,
-  );
-  await assert.rejects(
-    service.createIssue({ ...sheetInput, requestKey: randomUUID() }, keeper.id),
-    code("WAREHOUSE_ISSUE_SHEET_STATE"),
   );
   await prisma.warehouseItem.update({
     where: { id: replayFixture.item.id },

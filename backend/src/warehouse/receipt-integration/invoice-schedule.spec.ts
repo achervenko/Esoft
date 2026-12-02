@@ -10,8 +10,48 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { OneCInvoiceScheduler } from './one-c-invoice-scheduler';
 import type { OneCInvoiceSchedulerService } from './one-c-invoice-scheduler.service';
 import { Logger } from '@nestjs/common';
+import { IntegrationRegistry } from '../../integrations/integration-registry';
 
 describe('invoice schedule', () => {
+  it('dispatches receipts and sheets independently for the same source', async () => {
+    jest.useFakeTimers();
+    const run = jest.fn().mockResolvedValue(undefined);
+    const runScheduled = jest.fn().mockResolvedValue(undefined);
+    const registry = new IntegrationRegistry();
+    registry.registerFlow({
+      flowCode: 'warehouse.issue-sheets',
+      name: 'Листы сборки',
+      owner: 'warehouse',
+      systemTypes: ['ONE_C'],
+      configVersions: [1],
+      incomingActions: [],
+      validateConfig() {},
+      validateEvent() {},
+      handle: jest.fn(),
+      runScheduled,
+    });
+    const findMany = jest.fn().mockResolvedValue([
+      { sourceId: 'source', flowCode: 'warehouse.issue-sheets' },
+      { sourceId: 'source', flowCode: 'warehouse.receipts' },
+    ]);
+    const scheduler = new OneCInvoiceScheduler(
+      { integrationFlow: { findMany } } as unknown as PrismaService,
+      { run } as unknown as OneCInvoiceSchedulerService,
+      registry,
+    );
+    try {
+      scheduler.onApplicationBootstrap();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(runScheduled).toHaveBeenCalledWith(
+        'source',
+        expect.any(AbortSignal),
+      );
+      expect(run).toHaveBeenCalledWith('source', expect.any(AbortSignal));
+    } finally {
+      await scheduler.onModuleDestroy();
+      jest.useRealTimers();
+    }
+  });
   it('defaults to disabled and requires an unambiguous start when enabled', () => {
     expect(readInvoiceSchedule({}).enabled).toBe(false);
     expect(readInvoiceSchedule({}).intervalSeconds).toBe(30);

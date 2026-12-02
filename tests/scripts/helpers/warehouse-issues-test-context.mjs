@@ -52,11 +52,59 @@ export async function createWarehouseIssuesTestContext(prisma) {
     audit,
   );
   const txs = new WarehouseIssueSheetTransactions(prisma, audit);
+  const { WarehouseIssueSheetConflictService } = load(
+    "warehouse/issue-sheets/issue-sheets-source-conflict.service.js",
+  );
   const sheetLines = new WarehouseIssueSheetLinesService(txs);
+  const { WarehouseIssueSheetPickingService } = load(
+    "warehouse/issue-sheets/issue-sheets-picking.service.js",
+  );
+  const { WarehouseIssueSheetReturnService } = load(
+    "warehouse/issue-sheets/issue-sheets-return.service.js",
+  );
+  const { WarehouseIssueSheetCreditService } = load(
+    "warehouse/issue-sheets/issue-sheets-credit.service.js",
+  );
+  const { WarehouseReservationManager } = load(
+    "warehouse/reservations/reservation-manager.service.js",
+  );
+  const picking = new WarehouseIssueSheetPickingService(
+    txs,
+    stock,
+    new WarehouseReservationManager(audit, stock),
+  );
+  const { OneCIssueSheetImportService } = load(
+    "warehouse/issue-sheets/one-c-issue-sheet-import.service.js",
+  );
+  const { WarehouseCatalogExternalLinksService } = load(
+    "warehouse/catalog/catalog-external-links.service.js",
+  );
+  const { OneCIssueSheetSnapshotsService } = load(
+    "warehouse/issue-sheets/one-c-issue-sheet-snapshots.service.js",
+  );
+  const { OneCIssueSheetDocumentService } = load(
+    "warehouse/issue-sheets/one-c-issue-sheet-document.service.js",
+  );
+  const { OneCIssueSheetMappingService } = load(
+    "warehouse/issue-sheets/one-c-issue-sheet-mapping.service.js",
+  );
+  const catalog = new WarehouseCatalogExternalLinksService(undefined, audit);
+  const documents = new OneCIssueSheetDocumentService(
+    txs,
+    sheetLines,
+    new OneCIssueSheetMappingService(sheetLines, catalog),
+  );
+  const sheetImport = new OneCIssueSheetImportService(
+    new OneCIssueSheetSnapshotsService(txs),
+    documents,
+  );
   const sheets = new WarehouseIssueSheetsService(
     sheetLines,
-    new WarehouseIssueSheetLifecycleService(txs, sheetLines),
-    new WarehouseIssueSheetExecutionService(txs),
+    new WarehouseIssueSheetLifecycleService(
+      txs,
+      sheetLines,
+      new WarehouseIssueSheetExecutionService(audit, stock),
+    ),
   );
   const sheetQueries = new WarehouseIssueSheetsQueryService(prisma);
   const plans = new WarehouseIssuePlanService(stock);
@@ -67,7 +115,6 @@ export async function createWarehouseIssuesTestContext(prisma) {
     access,
     plans,
     stock,
-    sheets,
   );
   const queries = new WarehouseIssuesQueryService(prisma);
   const admin = await prisma.user.create({
@@ -98,7 +145,7 @@ export async function createWarehouseIssuesTestContext(prisma) {
   async function fixture(physical = ["100"]) {
     const n = ++next;
     const item = await prisma.warehouseItem.create({
-      data: { article: `${namespace}-${n}`, name: "Item " + n, unit: "шт" },
+      data: { article: `${namespace}-${n}`, name: "Item " + n, unit: "С€С‚" },
     });
     const balances = [];
     for (const [i, quantity] of physical.entries()) {
@@ -140,9 +187,41 @@ export async function createWarehouseIssuesTestContext(prisma) {
       access,
       plans,
       stock,
-      sheets,
     );
   }
+  async function pick(sheetId, lineId, locationId, quantity) {
+    if (
+      !(await prisma.warehouseStorageLocation.findFirst({
+        where: { warehouseId: warehouse.id, purpose: "ASSEMBLY" },
+      }))
+    )
+      await prisma.warehouseStorageLocation.create({
+        data: {
+          name: "Сборка",
+          warehouseId: warehouse.id,
+          purpose: "ASSEMBLY",
+        },
+      });
+    return picking.pick(
+      sheetId,
+      lineId,
+      {
+        requestKey: randomUUID(),
+        fromLocationId: String(locationId),
+        quantity,
+      },
+      keeper.id,
+    );
+  }
+  const brokenFinalize = new WarehouseIssueSheetLifecycleService(
+    new WarehouseIssueSheetTransactions(prisma, {
+      writeFieldChanges: async () => {
+        throw new Error("Finalize audit unavailable");
+      },
+    }),
+    sheetLines,
+    new WarehouseIssueSheetExecutionService(audit, stock),
+  );
   return {
     prisma,
     audit,
@@ -152,6 +231,43 @@ export async function createWarehouseIssuesTestContext(prisma) {
     stock,
     sheets,
     sheetQueries,
+    picking,
+    pick,
+    brokenFinalize,
+    conflicts: new WarehouseIssueSheetConflictService(txs, documents),
+    credits: new WarehouseIssueSheetCreditService(txs),
+    brokenCredits: new WarehouseIssueSheetCreditService(
+      new WarehouseIssueSheetTransactions(prisma, {
+        writeFieldChanges: async () => {
+          throw new Error("Credit audit unavailable");
+        },
+      }),
+    ),
+    returns: new WarehouseIssueSheetReturnService(
+      txs,
+      stock,
+      new WarehouseReservationManager(audit, stock),
+    ),
+    brokenReturns: new WarehouseIssueSheetReturnService(
+      new WarehouseIssueSheetTransactions(prisma, {
+        writeFieldChanges: async () => {
+          throw new Error("Return audit unavailable");
+        },
+      }),
+      stock,
+      new WarehouseReservationManager(audit, stock),
+    ),
+    createBrokenPicking: () =>
+      new WarehouseIssueSheetPickingService(
+        new WarehouseIssueSheetTransactions(prisma, {
+          writeFieldChanges: async () => {
+            throw new Error("Pick audit unavailable");
+          },
+        }),
+        stock,
+        new WarehouseReservationManager(audit, stock),
+      ),
+    sheetImport,
     admin,
     keeper,
     denied,

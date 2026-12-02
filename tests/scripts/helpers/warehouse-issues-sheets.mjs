@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { code } from "./warehouse-issues-test-context.mjs";
+import { verifyPicking } from "./warehouse-issues-sheet-picking.mjs";
+import { verifyOrderIssue } from "./warehouse-issues-sheet-order.mjs";
 
 export async function verifyWarehouseIssuesSheets(context) {
   const {
@@ -34,32 +35,31 @@ export async function verifyWarehouseIssuesSheets(context) {
     type: "ISSUE_SHEET",
     issueSheetLineId: line.id,
   });
-  const sheetIssue = await service.createIssueFromSheet(sheetInput, keeper.id);
-  assert.equal((await sheetQueries.findOne(sheet.id)).status, "IN_PROGRESS");
+  await assert.rejects(
+    async () => service.createIssue(sheetInput, keeper.id),
+    code("INVALID_WAREHOUSE_ISSUE"),
+  );
+  await context.pick(
+    sheet.id,
+    line.id,
+    forSheet.balances[0].storageLocationId,
+    "3",
+  );
+  await context.pick(
+    sheet.id,
+    line.id,
+    forSheet.balances[1].storageLocationId,
+    "4",
+  );
+  const results = await Promise.all([
+    sheets.finalize(sheet.id, keeper.id),
+    sheets.finalize(sheet.id, admin.id),
+  ]);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal(results[0].status, "PROCESSED_WITH_SHORTAGE");
   assert.equal(
     (await sheetQueries.lines(sheet.id, {})).items[0].remainingQuantity,
     "3",
-  );
-  await assert.rejects(
-    service.createIssue({ ...sheetInput, requestKey: randomUUID() }, keeper.id),
-    code("WAREHOUSE_ISSUE_SHEET_OVERISSUED"),
-  );
-  const smallSheetInput = {
-    ...sheetInput,
-    requestKey: randomUUID(),
-    positions: [{ balanceId: String(forSheet.balances[0].id), quantity: "1" }],
-  };
-  await service.createIssue(smallSheetInput, keeper.id);
-  assert.equal(
-    (await sheets.finalize(sheet.id, keeper.id)).status,
-    "PROCESSED_WITH_SHORTAGE",
-  );
-  await assert.rejects(
-    service.createIssue(
-      { ...smallSheetInput, requestKey: randomUUID() },
-      keeper.id,
-    ),
-    code("WAREHOUSE_ISSUE_SHEET_STATE"),
   );
   const filtered = await queries.list({
     itemId: String(forSheet.item.id),
@@ -68,14 +68,16 @@ export async function verifyWarehouseIssuesSheets(context) {
     sortBy: "quantity",
     sortOrder: "asc",
   });
-  assert.equal(filtered.total, 2);
-  assert.equal(filtered.items[0].totalQuantity, "1");
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.items[0].totalQuantity, "7");
   assert.equal(
     (
       await queries.list({
         issueSheetLineId: line.id,
       })
     ).total,
-    2,
+    1,
   );
+  await verifyOrderIssue(context);
+  await verifyPicking(context);
 }

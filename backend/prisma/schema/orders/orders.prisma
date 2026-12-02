@@ -1,4 +1,5 @@
 model CustomerOrder {
+  issueSheetLines WarehouseIssueSheetLine[]
   id String @id @db.Uuid
   sourceId String @map("source_id") @db.Uuid
   source IntegrationSource @relation(fields:[sourceId],references:[id],onDelete:Restrict,onUpdate:NoAction)

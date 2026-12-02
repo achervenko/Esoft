@@ -15,6 +15,9 @@ import {
 } from '../../auth/permissions-http.fixture';
 import { REQUIRED_PERMISSION } from '../../auth/require-permission';
 import { WarehouseIssueSheetsController } from './issue-sheets.controller';
+import { WarehouseIssueSheetPickingService } from './issue-sheets-picking.service';
+import { WarehouseIssueSheetReturnService } from './issue-sheets-return.service';
+import { WarehouseIssueSheetCreditService } from './issue-sheets-credit.service';
 import { WarehouseIssueSheetsService } from './issue-sheets.service';
 import { WarehouseIssueSheetsQueryService } from './issue-sheets-query.service';
 
@@ -25,9 +28,12 @@ const operations: HttpOperation[] = [
   { method: 'GET', path: root + '/1/lines' },
   { method: 'POST', path: root },
   { method: 'POST', path: root + '/1/lines' },
+  { method: 'POST', path: root + '/1/lines/1/pick' },
+  { method: 'POST', path: root + '/1/lines/1/return' },
+  { method: 'POST', path: root + '/1/lines/1/credit' },
   { method: 'PATCH', path: root + '/1/lines/1' },
   { method: 'DELETE', path: root + '/1/lines/1' },
-  ...['ready', 'finalize', 'cancel'].map((action) => ({
+  ...['ready', 'finalize', 'cancel', 'restore-orders'].map((action) => ({
     method: 'POST',
     path: root + '/1/' + action,
     body: {},
@@ -42,6 +48,7 @@ describe('IssueSheets permissions', () => {
       'updateLine',
       'removeLine',
       'markReady',
+      'restoreOrders',
       'finalize',
       'cancel',
     ].map((key) => [key, jest.fn().mockResolvedValue({})]),
@@ -57,6 +64,18 @@ describe('IssueSheets permissions', () => {
       providers: [
         { provide: WarehouseIssueSheetsService, useValue: sheets },
         { provide: WarehouseIssueSheetsQueryService, useValue: queries },
+        {
+          provide: WarehouseIssueSheetCreditService,
+          useValue: { credit: jest.fn().mockResolvedValue({}) },
+        },
+        {
+          provide: WarehouseIssueSheetReturnService,
+          useValue: { returnToShelf: jest.fn().mockResolvedValue({}) },
+        },
+        {
+          provide: WarehouseIssueSheetPickingService,
+          useValue: { pick: jest.fn().mockResolvedValue({}) },
+        },
       ],
     });
     http.modules.push('warehouse');

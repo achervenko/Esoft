@@ -9,24 +9,9 @@ const valid = {
   positions: [{ balanceId: '9007199254740993', quantity: '1.125' }],
 };
 describe('Issues validation', () => {
-  it('accepts a sheet issue with its line ID', () => {
-    const input = parseIssue({
-      requestKey: valid.requestKey,
-      type: 'ISSUE_SHEET',
-      issueSheetLineId: '1',
-      positions: [{ balanceId: '2', quantity: '1' }],
-    });
-    expect(input).toMatchObject({
-      type: 'ISSUE_SHEET',
-      issueSheetLineId: 1n,
-    });
-    expect(input.positions[0].balanceId).toBe(2n);
-    expect(input.positions[0].quantity.toString()).toBe('1');
-  });
   it('keeps exact IDs and quantities and defaults to safe manual issue', () => {
     expect(parseIssue(valid)).toMatchObject({
       type: 'MANUAL',
-      issueSheetLineId: null,
     });
     expect(parseIssue(valid).positions[0].balanceId).toBe(9007199254740993n);
     expect(parseIssue(valid).positions[0].quantity.toString()).toBe('1.125');
@@ -34,6 +19,7 @@ describe('Issues validation', () => {
   it.each([
     { ...valid, type: 'BAD' },
     { ...valid, type: 'ISSUE_SHEET' },
+    { ...valid, type: 'ISSUE_SHEET', issueSheetLineId: '1' },
     { ...valid, issueSheetLineId: '1' },
     { ...valid, issuedByUserId: 'other' },
     { ...valid, positions: [] },

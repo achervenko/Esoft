@@ -1,4 +1,5 @@
 model User {
+  warehouseIssueSheetOperations WarehouseIssueSheetOperation[]
   notificationRecipients NotificationRecipient[]
   integrationSources IntegrationSource[]
   integrationSourceActors IntegrationSourceActor[]

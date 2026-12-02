@@ -40,11 +40,13 @@ export async function verifyWarehouseIssuesHistory(context) {
     keeper.id,
   );
   await sheets.markReady(sheet.id, keeper.id);
-  const input = payload(f, ["3", "2"], {
-    type: "ISSUE_SHEET",
-    issueSheetLineId: line.id,
-  });
-  const issued = await service.createIssue(input, keeper.id);
+  await context.pick(sheet.id, line.id, f.balances[0].storageLocationId, "3");
+  await context.pick(sheet.id, line.id, f.balances[1].storageLocationId, "2");
+  assert.equal(
+    (await sheets.finalize(sheet.id, keeper.id)).status,
+    "PROCESSED",
+  );
+  const [issued] = json((await queries.list({ issueSheetId: sheet.id })).items);
   assert.equal(issued.positions[0].item.article, oldArticle);
   assert.equal(issued.positions[0].item.unit, "м");
   assert.equal(issued.issuedBy.name, "Первоначальный кладовщик");
@@ -87,7 +89,7 @@ export async function verifyWarehouseIssuesHistory(context) {
     data: { name: "Переименованный лист" },
   });
   assert.deepEqual(json(await queries.get(issued.id)), issued);
-  assert.deepEqual(await service.createIssue(input, keeper.id), issued);
+
   for (const search of [
     oldArticle.toUpperCase(),
     "исторический кабель",

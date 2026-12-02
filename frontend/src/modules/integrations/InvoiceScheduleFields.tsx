@@ -17,14 +17,15 @@ export function InvoiceScheduleFields({
   setSchedulePeriod,
   scheduleOverlap,
   setScheduleOverlap,
-}: ReturnType<typeof useReceiptSourceForm>["schedule"]) {
+  label = "Автоматический импорт накладных",
+}: ReturnType<typeof useReceiptSourceForm>["schedule"] & { label?: string }) {
   return (
     <>
       {statusCode && <InvoiceScheduleStatus code={statusCode} />}
       <label>
-        Автоматический импорт накладных{" "}
+        {label}{" "}
         <Switch
-          label="Автоматический импорт накладных"
+          label={label}
           checked={scheduleEnabled}
           onChange={setScheduleEnabled}
         />

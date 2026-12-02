@@ -12,6 +12,7 @@ model Warehouse {
 }
 
 model WarehouseItem {
+  assemblyAllocations WarehouseIssueSheetAllocation[]
   reservations WarehouseReservation[]
   transfers WarehouseTransfer[]
   externalLinks WarehouseItemExternalLink[]
@@ -31,6 +32,9 @@ model WarehouseItem {
 }
 
 model WarehouseStorageLocation {
+  purpose WarehouseStoragePurpose @default(STANDARD)
+  assemblyAllocations WarehouseIssueSheetAllocation[] @relation("IssueSheetAssemblyLocation")
+  assemblySourceAllocations WarehouseIssueSheetAllocation[] @relation("IssueSheetSourceLocation")
   reservationAllocations WarehouseReservationAllocation[]
   transfersFrom WarehouseTransfer[] @relation("WarehouseTransferFrom")
   transfersTo WarehouseTransfer[] @relation("WarehouseTransferTo")
@@ -47,6 +51,12 @@ model WarehouseStorageLocation {
   @@map("warehouse_storage_locations")
 }
 
+
+enum WarehouseStoragePurpose {
+  STANDARD
+  ASSEMBLY
+  @@map("warehouse_storage_purpose")
+}
 
 model WarehouseBalance {
   id                BigInt                        @id @default(autoincrement())
@@ -66,6 +76,13 @@ model WarehouseBalance {
 
 
 model WarehouseIssueSheet {
+  sourceDate String? @map("source_date")
+  sourceWarning String? @map("source_warning")
+  sourceConflict Json? @map("source_conflict") @db.JsonB
+  ignoredSourceHash String? @map("ignored_source_hash") @db.VarChar(64)
+  canceledBySource Boolean @default(false) @map("canceled_by_source")
+  externalId String? @unique(map: "uq_warehouse_issue_sheets_external_id") @map("external_id") @db.Uuid
+  sourceHash String? @map("source_hash") @db.VarChar(64)
   warehouseId BigInt @map("warehouse_id")
   warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
@@ -87,6 +104,15 @@ model WarehouseIssueSheet {
 }
 
 model WarehouseIssueSheetLine {
+  kitLineId BigInt? @map("kit_line_id")
+  kitLine WarehouseIssueSheetLine? @relation("IssueSheetKit", fields: [kitLineId], references: [id], onDelete: Restrict, map: "fk_issue_sheet_kit_line")
+  components WarehouseIssueSheetLine[] @relation("IssueSheetKit")
+  @@index([kitLineId], map: "idx_issue_sheet_kit_line")
+  sourceAssembly Json? @map("source_assembly") @db.JsonB
+  assemblyAllocations WarehouseIssueSheetAllocation[]
+  orderId String? @map("order_id") @db.Uuid
+  externalOrderId String? @map("external_order_id") @db.Uuid
+  order CustomerOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict, map: "fk_issue_sheet_line_order")
   id                BigInt                    @id @default(autoincrement())
   issueSheetId      BigInt                    @map("issue_sheet_id")
   itemId            BigInt?                   @map("item_id")
@@ -108,6 +134,39 @@ model WarehouseIssueSheetLine {
 
   @@unique([issueSheetId, rowNumber], map: "uq_warehouse_issue_sheet_lines_sheet_row")
   @@map("warehouse_issue_sheet_lines")
+}
+
+model WarehouseIssueSheetAllocation {
+  id                 BigInt @id @default(autoincrement())
+  lineId             BigInt @map("line_id")
+  itemId             BigInt @map("item_id")
+  fromLocationId     BigInt @map("from_location_id")
+  assemblyLocationId BigInt @map("assembly_location_id")
+  reservationId      String? @map("reservation_id") @db.Uuid
+  quantity           Decimal @db.Decimal(14, 3)
+  line WarehouseIssueSheetLine @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  item WarehouseItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  fromLocation WarehouseStorageLocation @relation("IssueSheetSourceLocation", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  assemblyLocation WarehouseStorageLocation @relation("IssueSheetAssemblyLocation", fields: [assemblyLocationId], references: [id], onDelete: Restrict)
+  reservation WarehouseReservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@index([lineId])
+  @@index([assemblyLocationId, itemId])
+  @@map("warehouse_issue_sheet_allocations")
+}
+
+model WarehouseIssueSheetOperation {
+  id          BigInt @id @default(autoincrement())
+  actorUserId String @map("actor_user_id")
+  requestKey  String @map("request_key") @db.Uuid
+  requestHash String @map("request_hash") @db.VarChar(64)
+  action      String @db.VarChar(30)
+  response    Json @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([actorUserId, requestKey])
+  @@map("warehouse_issue_sheet_operations")
 }
 
 model WarehouseIssue {
@@ -414,4 +473,20 @@ model WarehouseInvoiceSyncRun {
   @@index([sourceId, flowCode, id], map: "idx_warehouse_invoice_sync_runs_flow")
   @@index([finishedAt], map: "idx_warehouse_invoice_sync_runs_finished")
   @@map("warehouse_invoice_sync_runs")
+}
+
+
+model WarehouseIssueSheetSourceSnapshot {
+  id BigInt @id @default(autoincrement())
+  sourceSystem String @map("source_system")
+  externalId String? @map("external_id") @db.Uuid
+  payloadHash String @map("payload_hash") @db.VarChar(64)
+  payload Json @db.JsonB
+  document Json? @db.JsonB
+  errorCode String? @map("error_code")
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  @@unique([sourceSystem, payloadHash], map: "uq_issue_sheet_snapshot_source_hash")
+  @@index([sourceSystem, externalId, id], map: "idx_issue_sheet_snapshot_history")
+  @@map("warehouse_issue_sheet_source_snapshots")
 }

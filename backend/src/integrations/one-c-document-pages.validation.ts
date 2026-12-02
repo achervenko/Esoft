@@ -1,4 +1,4 @@
-import { IntegrationFailure } from '../../integrations/integration-errors';
+import { IntegrationFailure } from './integration-errors';
 
 const PAGE_SIZE = 50;
 export const MAX_INVOICE_PAGES = 100;

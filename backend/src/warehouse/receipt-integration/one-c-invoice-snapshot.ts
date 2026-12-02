@@ -4,7 +4,7 @@ import {
   invalidInvoiceResponse,
   invoiceRecord,
   invoiceTimestamp,
-} from './one-c-invoices.validation';
+} from '../../integrations/one-c-document-pages.validation';
 import {
   optionalText,
   text,
