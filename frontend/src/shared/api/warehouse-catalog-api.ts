@@ -1,4 +1,5 @@
 import { request } from "./api-client";
+import { API_URL } from "./api-config";
 import { ApiRequestError, getApiErrorMessage } from "./api-error";
 
 export type WarehouseItem = {
@@ -9,12 +10,15 @@ export type WarehouseItem = {
   comment: string | null;
   isActive: boolean;
 };
+export type WarehouseCatalogListItem = WarehouseItem & {
+  primaryPhotoId: number | null;
+};
 export type WarehouseItemInput = Pick<
   WarehouseItem,
   "article" | "name" | "unit" | "comment"
 >;
 export type WarehouseCatalogList = {
-  items: WarehouseItem[];
+  items: WarehouseCatalogListItem[];
   total: number;
   limit: number;
   offset: number;
@@ -36,6 +40,35 @@ export function warehouseCatalogError(error: unknown): WarehouseCatalogError {
   return { message: getApiErrorMessage(error) };
 }
 const base = "/api/warehouse/items";
+export type WarehouseCatalogPhoto = {
+  id: number;
+  displayName: string;
+  isPrimary: boolean;
+};
+const photosPath = (id: string) => `${base}/${id}/photos`;
+export const warehouseCatalogPhotosApi = {
+  list: (id: string, signal?: AbortSignal) =>
+    request<WarehouseCatalogPhoto[]>(photosPath(id), { signal }),
+  upload: (id: string, file: File, requestKey: string) => {
+    const body = new FormData();
+    body.set("file", file);
+    body.set("requestKey", requestKey);
+    return request<WarehouseCatalogPhoto>(photosPath(id), {
+      method: "POST",
+      body,
+    });
+  },
+  url: (id: string, photoId: number, thumbnail = false) =>
+    `${API_URL}${photosPath(id)}/${photoId}${thumbnail ? "?size=medium" : ""}`,
+  setPrimary: (id: string, photoId: number) =>
+    request<WarehouseCatalogPhoto>(`${photosPath(id)}/${photoId}/primary`, {
+      method: "PATCH",
+    }),
+  remove: (id: string, photoId: number) =>
+    request<WarehouseCatalogPhoto>(`${photosPath(id)}/${photoId}`, {
+      method: "DELETE",
+    }),
+};
 export const warehouseCatalogApi = {
   list: (query: URLSearchParams, signal?: AbortSignal) =>
     request<WarehouseCatalogList>(`${base}?${query}`, { signal }),

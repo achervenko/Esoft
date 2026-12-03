@@ -30,6 +30,7 @@ it("offers creation only after a nonempty search finishes without matches", asyn
               name: "Товар",
               unit: "шт",
               isActive: true,
+              primaryPhotoId: null,
               comment: null,
             },
           ]
@@ -66,6 +67,7 @@ it("searches a 50,000 item catalog in bounded batches and preserves bigint item 
     name: "Последняя позиция",
     unit: "шт",
     isActive: true,
+    primaryPhotoId: null,
     comment: null,
   };
   vi.mocked(warehouseCatalogApi.list).mockResolvedValue({

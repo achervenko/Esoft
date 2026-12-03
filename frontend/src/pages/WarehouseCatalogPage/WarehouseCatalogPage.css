@@ -1,6 +1,14 @@
 .warehouse-catalog-page {
   min-width: 0;
 }
+
+@media (width > 760px) {
+  .app-shell:has(.warehouse-catalog-page) .app-sidebar {
+    /* Avoid resizing cards through intermediate column counts. */
+    transition: none;
+  }
+}
+
 .warehouse-catalog-page > .admin-page-header h1 {
   padding-inline-start: var(--optical-inset-page);
 }
@@ -24,18 +32,23 @@
   background: #fff;
   color: #15171c;
 }
-.warehouse-catalog-photo {
+.warehouse-catalog-card-photo {
+  display: block;
+  width: calc(100% - 28px);
+  aspect-ratio: 4 / 3;
+  margin: 14px 14px 0;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #f0f2f5;
+}
+.warehouse-catalog-card-photo--empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  aspect-ratio: 4 / 3;
-  margin: 14px 14px 0;
   padding: 20px;
   border: 1px dashed #c5cbd3;
-  border-radius: 6px;
-  background: #f0f2f5;
   color: #727985;
   text-align: center;
   font-size: 14px;
@@ -76,4 +89,114 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.warehouse-catalog-photo {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.warehouse-catalog-photo .equipment-photo-gallery,
+.warehouse-catalog-photo .equipment-photo-frame {
+  max-width: 100%;
+}
+
+.warehouse-catalog-photo .equipment-photo-gallery {
+  justify-self: center;
+}
+
+.warehouse-catalog-photo .photo-gallery-thumbnails {
+  justify-content: center;
+}
+
+.warehouse-catalog-photo .equipment-photo-frame,
+.warehouse-catalog-photo .photo-gallery-thumbnails button {
+  position: relative;
+}
+
+.warehouse-photo-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.warehouse-photo-actions,
+.warehouse-catalog-photo .photo-gallery-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.warehouse-photo-actions button,
+.warehouse-catalog-photo .photo-gallery-thumbnails button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+}
+
+.warehouse-photo-actions button[aria-disabled="true"] {
+  color: #825300;
+  cursor: default;
+}
+
+.warehouse-catalog-photo .photo-gallery-thumbnails button {
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.warehouse-catalog-photo
+  .photo-gallery-thumbnails
+  button[aria-label="Добавить фото"] {
+  border-color: #c5cbd3;
+}
+
+.photo-gallery-primary-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 4px;
+  color: #825300;
+  background: #fff;
+}
+
+.warehouse-catalog-photo .photo-gallery-thumbnails button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+
+.warehouse-catalog-photo .photo-gallery-thumbnails img,
+.warehouse-photo-pending-preview {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: center;
+  image-orientation: from-image;
+}
+
+.warehouse-photo-pending-preview {
+  width: 64px;
+  border-radius: 6px;
+}
+
+.warehouse-photo-queue {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.warehouse-photo-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }

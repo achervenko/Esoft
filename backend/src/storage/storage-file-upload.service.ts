@@ -42,6 +42,7 @@ export class StorageFileUploadService {
     documentType: StorageDocumentType;
     file: UploadedFileInput | undefined;
     owner: StorageOwnerContext;
+    preview?: Buffer;
     requestKey?: string;
     userId: string;
   }): Promise<StorageFileDto> {
@@ -90,11 +91,30 @@ export class StorageFileUploadService {
       sha256,
       storedObject: { bucket: this.objectStorage.bucket, key },
     });
+    const previewKey = `${key}.preview.webp`;
+    const pendingPreview = params.preview
+      ? await this.transactionStorage.trackUpload({
+          ...params,
+          file: {
+            ...file,
+            buffer: params.preview,
+            size: params.preview.length,
+          },
+          sha256: createHash('sha256').update(params.preview).digest('hex'),
+          storedObject: { bucket: this.objectStorage.bucket, key: previewKey },
+        })
+      : undefined;
     const storedObject = await this.putObjectSafely({
       body: file.buffer,
       contentType: file.mimetype,
       key,
     });
+    if (params.preview)
+      await this.putObjectSafely({
+        body: params.preview,
+        contentType: 'image/webp',
+        key: previewKey,
+      });
 
     try {
       const result = await this.transactionStorage.createStorageFile({
@@ -105,6 +125,9 @@ export class StorageFileUploadService {
         ...(request ? { request } : {}),
         storedObject,
         pendingUploadId,
+        ...(pendingPreview
+          ? { pendingPreview: { id: pendingPreview, key: previewKey } }
+          : {}),
         userId: params.userId,
       });
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AdminModal } from "../../shared/ui/AdminModal";
 import { Notice } from "../../shared/ui/Notice";
 import { Switch } from "../../shared/ui/Switch";
+import { WarehouseCatalogPhotos } from "./WarehouseCatalogPhotos";
 import {
   AdminTextField,
   AdminTextareaField,
@@ -14,11 +15,12 @@ import type {
 } from "../../shared/api/warehouse-catalog-api";
 export function WarehouseCatalogItemForm({
   item,
-  saving,
+  saving: savingItem,
   error,
   onSave,
   onClose,
   onToggle,
+  onPhotosChanged,
 }: {
   item: WarehouseItem | null;
   saving: boolean;
@@ -26,7 +28,10 @@ export function WarehouseCatalogItemForm({
   onSave: (input: WarehouseItemInput) => Promise<void>;
   onClose: () => void;
   onToggle: () => Promise<void>;
+  onPhotosChanged: (id: string, primaryPhotoId: number | null) => void;
 }) {
+  const [savingPhotos, setSavingPhotos] = useState(false);
+  const saving = savingItem || savingPhotos;
   const [values, setValues] = useState({
     article: item?.article ?? "",
     name: item?.name ?? "",
@@ -90,6 +95,15 @@ export function WarehouseCatalogItemForm({
           onChange={(value) => setValues((v) => ({ ...v, comment: value }))}
         />
         {error && !error.field && <Notice tone="error">{error.message}</Notice>}
+        {item && (
+          <WarehouseCatalogPhotos
+            key={item.id}
+            itemId={item.id}
+            disabled={savingItem}
+            onSavingChange={setSavingPhotos}
+            onPhotosChanged={onPhotosChanged}
+          />
+        )}
         {item && (
           <div className="warehouse-catalog-form-status">
             <span>{item.isActive ? "Активна" : "Неактивна"}</span>

@@ -108,6 +108,7 @@ export function WarehouseCatalogPage({
           error={page.mutationError}
           onSave={page.save}
           onClose={page.closeForm}
+          onPhotosChanged={page.updatePrimaryPhoto}
           onToggle={() =>
             page.editing && page.editing !== "new"
               ? page.toggle(page.editing)

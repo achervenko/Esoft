@@ -45,7 +45,7 @@ it("restores a surplus request only for the administrator who submitted it", () 
 });
 it("adds stock through SURPLUS and retries an unconfirmed request with the same payload", async () => {
   const catalog = vi.spyOn(warehouseCatalogApi, "list").mockResolvedValue({
-    items: [{ ...position.item, comment: null }],
+    items: [{ ...position.item, primaryPhotoId: null, comment: null }],
     total: 1,
     limit: 50,
     offset: 0,

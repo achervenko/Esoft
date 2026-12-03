@@ -1,4 +1,5 @@
 ALTER TYPE "audit_module" ADD VALUE 'warehouse';
+ALTER TYPE "storage_document_type" ADD VALUE 'warehouse_item_photo';
 
 -- Warehouse package requires Orders and Core.
 

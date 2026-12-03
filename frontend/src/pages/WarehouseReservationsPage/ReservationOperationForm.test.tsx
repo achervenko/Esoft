@@ -56,7 +56,7 @@ it.each([
   "creates a reserve for %s with coverage %s when the place is %s",
   async (quantity, covered, placeState) => {
     const list = vi.spyOn(warehouseCatalogApi, "list").mockResolvedValue({
-      items: [{ ...row.item, comment: null }],
+      items: [{ ...row.item, primaryPhotoId: null, comment: null }],
       total: 1,
       limit: 50,
       offset: 0,

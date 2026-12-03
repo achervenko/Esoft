@@ -94,6 +94,7 @@ export class StorageFileUploadTransactionService {
     request?: StorageUploadRequest;
     storedObject: { bucket: string; key: string };
     pendingUploadId: string;
+    pendingPreview?: { id: string; key: string };
     userId?: string | null;
   }) {
     return this.prisma.$transaction(async (tx) => {
@@ -108,12 +109,25 @@ export class StorageFileUploadTransactionService {
       }
       // Consuming the cleanup record and creating metadata commit together.
       const pending = await tx.storageUpload.deleteMany({
-        where: {
-          id: params.pendingUploadId,
-          objectKey: params.storedObject.key,
-        },
+        where: params.pendingPreview
+          ? {
+              OR: [
+                {
+                  id: params.pendingUploadId,
+                  objectKey: params.storedObject.key,
+                },
+                {
+                  id: params.pendingPreview.id,
+                  objectKey: params.pendingPreview.key,
+                },
+              ],
+            }
+          : {
+              id: params.pendingUploadId,
+              objectKey: params.storedObject.key,
+            },
       });
-      if (!pending.count) {
+      if (pending.count !== (params.pendingPreview ? 2 : 1)) {
         throw new ConflictException({
           code: 'STORAGE_UPLOAD_UNAVAILABLE',
           message: 'Срок загрузки истёк. Повторите загрузку.',

@@ -34,19 +34,28 @@ test(
           join(root, "backend/prisma/packages", id),
           { recursive: true },
         );
-      await writeFile(
-        join(root, "database-packages.json"),
-        '{"modules":["warehouse"]}',
-      );
       const database = await environment.database("warehouse_catalog");
       const url = environment.urlFor("warehouse_catalog");
-      const result = await runPackageMigrations({
-        projectRoot: root,
-        databaseUrl: url,
-        operation: "deploy",
-        output: { log() {} },
-      });
-      assert.equal(result.ok, true, result.stdout + result.stderr);
+      for (const modules of [[], ["warehouse"]]) {
+        await writeFile(
+          join(root, "database-packages.json"),
+          JSON.stringify({ modules }),
+        );
+        const result = await runPackageMigrations({
+          projectRoot: root,
+          databaseUrl: url,
+          operation: "deploy",
+          output: { log() {} },
+        });
+        assert.equal(result.ok, true, result.stdout + result.stderr);
+        const { rows } = await database.query(
+          "SELECT enum_range(NULL::storage_document_type)::text[] AS types",
+        );
+        assert.equal(
+          rows[0].types.includes("warehouse_item_photo"),
+          modules.includes("warehouse"),
+        );
+      }
       const prisma = new PrismaClient({
         adapter: new PrismaPg({ connectionString: url }),
       });

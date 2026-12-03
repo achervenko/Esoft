@@ -17,6 +17,7 @@ import {
   isImageStorageFile,
 } from './storage-file-names.helper';
 import { StorageFilePrimaryService } from './storage-file-primary.service';
+import { StorageFilePolicyService } from './storage-file-policy.service';
 import { StorageFileUploadService } from './storage-file-upload.service';
 import { StorageImagePreviewService } from './storage-image-preview.service';
 import { StorageObjectService } from './storage-object.service';
@@ -42,6 +43,7 @@ export class StorageFileService {
     private readonly imagePreviewStorage: StorageImagePreviewService,
     private readonly prisma: PrismaService,
     private readonly uploadStorage: StorageFileUploadService,
+    private readonly policy: StorageFilePolicyService,
   ) {}
 
   async listFiles(owner: StorageOwnerContext): Promise<StorageFileDto[]> {
@@ -49,11 +51,46 @@ export class StorageFileService {
     return toStorageFileDtos(files);
   }
 
+  async findPrimaryIds(
+    owner: Pick<StorageOwnerContext, 'module' | 'entityType'>,
+    entityIds: string[],
+    documentType: StorageDocumentType,
+  ) {
+    if (!entityIds.length) return new Map<string, number>();
+    const files = await this.prisma.storageFile.findMany({
+      where: {
+        ownerModule: owner.module,
+        ownerEntityType: owner.entityType,
+        ownerEntityId: { in: entityIds },
+        documentType,
+        isPrimary: true,
+        deletedAt: null,
+      },
+      select: { ownerEntityId: true, id: true },
+    });
+    return new Map(files.map((file) => [file.ownerEntityId, file.id]));
+  }
+
+  async hasUploadRequest(owner: StorageOwnerContext, requestKey: string) {
+    return !!(await this.prisma.storageFile.findUnique({
+      where: {
+        ownerModule_ownerEntityType_ownerEntityId_uploadRequestKey: {
+          ownerModule: owner.module,
+          ownerEntityType: owner.entityType,
+          ownerEntityId: owner.entityId,
+          uploadRequestKey: requestKey,
+        },
+      },
+      select: { id: true },
+    }));
+  }
+
   async uploadFile(params: {
     audit: StorageAuditContext;
     documentType: StorageDocumentType;
     file: UploadedFileInput | undefined;
     owner: StorageOwnerContext;
+    preview?: Buffer;
     requestKey?: string;
     userId: string;
   }): Promise<StorageFileDto> {
@@ -79,6 +116,7 @@ export class StorageFileService {
     fileId: number;
     owner: StorageOwnerContext;
     size?: StorageImagePreviewSize;
+    includeDisplayName?: boolean;
   }) {
     const file = await this.ownerStorage.findActiveFileForOwner(
       params.fileId,
@@ -95,9 +133,12 @@ export class StorageFileService {
       params.size && isImageStorageFile(file),
     );
     const object =
-      isOptimizedImagePreview && params.size
-        ? await this.imagePreviewStorage.getPreview(file, params.size)
-        : await this.objectStorage.getObject(file.objectKey);
+      isOptimizedImagePreview &&
+      this.policy.usesStoredPreview(file.documentType)
+        ? await this.objectStorage.getObject(`${file.objectKey}.preview.webp`)
+        : isOptimizedImagePreview && params.size
+          ? await this.imagePreviewStorage.getPreview(file, params.size)
+          : await this.objectStorage.getObject(file.objectKey);
 
     return {
       body: object.body,
@@ -107,7 +148,10 @@ export class StorageFileService {
         : isPdfStorageFile(file)
           ? 'application/pdf'
           : file.mimeType,
-      fileName: await this.getActiveDisplayName(file),
+      fileName:
+        params.includeDisplayName === false
+          ? file.originalName
+          : await this.getActiveDisplayName(file),
       isOptimizedImagePreview,
     };
   }

@@ -2,6 +2,7 @@ enum StorageDocumentType {
   passport                @map("passport")
   maintenance_instruction @map("maintenance_instruction")
   equipment_photo         @map("equipment_photo")
+  warehouse_item_photo
   supporting_document     @map("supporting_document")
 
   @@map("storage_document_type")

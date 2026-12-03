@@ -119,7 +119,26 @@ export function useIncrementalList<
   }, [enabled, request]);
 
   const current = state?.token === token ? state : null;
+  const updateItem = useCallback(
+    (key: string | number, update: (item: T) => T) => {
+      setState((previous) => {
+        if (previous?.token !== token || !previous.data) return previous;
+        const index = previous.data.items.findIndex(
+          (item) => keyOf.current(item) === key,
+        );
+        if (index < 0) return previous;
+        const item = previous.data.items[index];
+        const updated = update(item);
+        if (Object.is(item, updated)) return previous;
+        const items = previous.data.items.slice();
+        items[index] = updated;
+        return { ...previous, data: { ...previous.data, items } };
+      });
+    },
+    [token],
+  );
   return {
+    updateItem,
     data: enabled
       ? (current?.data ?? (keepPreviousData ? state?.data : null) ?? null)
       : null,

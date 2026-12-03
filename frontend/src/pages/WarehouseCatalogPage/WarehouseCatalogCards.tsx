@@ -1,12 +1,45 @@
 import { Image } from "lucide-react";
-import type { WarehouseItem } from "../../shared/api/warehouse-catalog-api";
+import { useState } from "react";
+import {
+  warehouseCatalogPhotosApi,
+  type WarehouseCatalogListItem,
+  type WarehouseItem,
+} from "../../shared/api/warehouse-catalog-api";
 import { useWindowedGrid } from "../../shared/lib/useWindowedGrid";
+
+function CatalogCardPhoto({ item }: { item: WarehouseCatalogListItem }) {
+  const [unavailable, setUnavailable] = useState<number>();
+  const photoId = item.primaryPhotoId;
+  if (photoId && photoId !== unavailable) {
+    return (
+      <img
+        className="warehouse-catalog-card-photo"
+        alt={item.name}
+        src={warehouseCatalogPhotosApi.url(item.id, photoId, true)}
+        crossOrigin="use-credentials"
+        loading="lazy"
+        decoding="async"
+        onError={() => setUnavailable(photoId)}
+      />
+    );
+  }
+  return (
+    <div
+      className="warehouse-catalog-card-photo warehouse-catalog-card-photo--empty"
+      role="img"
+      aria-label="Фотография скоро появится"
+    >
+      <Image aria-hidden="true" size={36} strokeWidth={1.4} />
+      <span>Скоро здесь будет фотография</span>
+    </div>
+  );
+}
 export function WarehouseCatalogCards({
   items,
   canManage,
   onEdit,
 }: {
-  items: WarehouseItem[];
+  items: WarehouseCatalogListItem[];
   canManage: boolean;
   onEdit: (item: WarehouseItem) => void;
 }) {
@@ -34,14 +67,7 @@ export function WarehouseCatalogCards({
           aria-labelledby={`warehouse-item-${item.id}`}
           className={`warehouse-catalog-card${item.isActive ? "" : " inactive-surface"}`}
         >
-          <div
-            className="warehouse-catalog-photo"
-            role="img"
-            aria-label="Фотография скоро появится"
-          >
-            <Image aria-hidden="true" size={36} strokeWidth={1.4} />
-            <span>Скоро здесь будет фотография</span>
-          </div>
+          <CatalogCardPhoto item={item} />
           <div className="warehouse-catalog-card-content">
             <h2
               id={`warehouse-item-${item.id}`}

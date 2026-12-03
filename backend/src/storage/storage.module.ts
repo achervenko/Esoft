@@ -39,6 +39,7 @@ const storageProviders = [
 ];
 
 const storageExports = [
+  StorageFilePolicyService,
   StorageStagedUploadService,
   StorageFileService,
   StorageObjectService,

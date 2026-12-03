@@ -114,6 +114,7 @@ export async function verify(run) {
         {},
         prisma,
         {},
+        policy,
       );
       assert.equal(
         (await files.getDownload({ fileId, owner })).contentType,

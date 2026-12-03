@@ -4,6 +4,7 @@ import { verifyCatalogConstraints } from "./catalog-constraints.integration.mjs"
 import { verifyCatalogConcurrency } from "./catalog-concurrency.integration.mjs";
 import { verifyCatalogAudit } from "./catalog-audit.integration.mjs";
 import { verifyCatalogPermissions } from "./catalog-permissions.integration.mjs";
+import { verifyCatalogPhotos } from "./catalog-photos.integration.mjs";
 export async function verifyWarehouseCatalog(prisma, actor, test) {
   const context = createCatalogTestContext(prisma, actor);
   for (const [name, verify] of [
@@ -23,6 +24,10 @@ export async function verifyWarehouseCatalog(prisma, actor, test) {
     [
       "permissions: missing, banned, wrong role and admin",
       verifyCatalogPermissions,
+    ],
+    [
+      "photos: legacy import, retry, ownership and primary photo",
+      verifyCatalogPhotos,
     ],
   ])
     await test.test(name, () => verify(context));

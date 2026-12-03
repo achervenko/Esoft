@@ -8,7 +8,7 @@
   "migrations": [
     {
       "id": "20261016000000_warehouse_init",
-      "sha256": "907377594c1b8f6d3638740d9690f94c6f1e23f57500a8ed625f47a241cbae34"
+      "sha256": "d1f33d3507c87d207b8c44ea38680ad40e6786b6f339ec6eafa62a1eb335903e"
     },
     {
       "id": "20261108000000_warehouse_reservations",

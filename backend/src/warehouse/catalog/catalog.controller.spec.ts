@@ -24,13 +24,14 @@ import {
 import { WAREHOUSE_PERMISSIONS } from '../warehouse.permissions';
 import { WarehouseCatalogController } from './catalog.controller';
 import { WarehouseCatalogService } from './catalog.service';
+import { WarehouseCatalogPhotoService } from './catalog-photo.service';
 import { parseCreateUserPayload } from '../../users-admin/users-admin.validation';
 import { getRoleLabel } from '../../users-admin/users-admin.mapper';
 
 describe('Warehouse Catalog authorization through the global guard', () => {
   let http: Awaited<ReturnType<typeof createPermissionsHttpFixture>>;
   const service = {
-    list: jest.fn().mockResolvedValue({}),
+    list: jest.fn().mockResolvedValue({ items: [] }),
     findOne: jest.fn().mockResolvedValue({}),
     create: jest.fn().mockResolvedValue({}),
     update: jest.fn().mockResolvedValue({}),
@@ -77,7 +78,15 @@ describe('Warehouse Catalog authorization through the global guard', () => {
   beforeAll(async () => {
     http = await createPermissionsHttpFixture({
       controllers: [WarehouseCatalogController],
-      providers: [{ provide: WarehouseCatalogService, useValue: service }],
+      providers: [
+        { provide: WarehouseCatalogService, useValue: service },
+        {
+          provide: WarehouseCatalogPhotoService,
+          useValue: {
+            findPrimaryIds: jest.fn().mockResolvedValue(new Map()),
+          },
+        },
+      ],
     });
   });
   afterAll(async () => {

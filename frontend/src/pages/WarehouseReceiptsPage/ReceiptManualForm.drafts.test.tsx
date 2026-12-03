@@ -130,6 +130,7 @@ it("detects an existing article while editing and offers the existing item", asy
               article: "A",
               name: "Existing",
               unit: "шт",
+              primaryPhotoId: null,
               comment: null,
               isActive: true,
             },

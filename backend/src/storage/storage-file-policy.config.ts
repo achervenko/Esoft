@@ -9,6 +9,13 @@ export type StorageFileDocumentRule = {
   validateContent?: StorageFileContentValidator;
 };
 
+export type StorageFileModulePolicy = {
+  documentType: StorageDocumentType;
+  documentRule: StorageFileDocumentRule;
+  primary?: { replacementOrder: 'asc' | 'desc' };
+  storedPreview?: boolean;
+};
+
 export type StorageFilePolicyConfig = {
   documentRules?: Partial<Record<StorageDocumentType, StorageFileDocumentRule>>;
   primaryDocumentTypes: readonly StorageDocumentType[];

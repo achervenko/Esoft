@@ -4,6 +4,8 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageFileService } from './storage-file.service';
 import { StorageFilePrimaryService } from './storage-file-primary.service';
+import { StorageFilePolicyService } from './storage-file-policy.service';
+import { storageFilePolicyConfig } from './storage-file-policy.config';
 import { StorageFileUploadService } from './storage-file-upload.service';
 import { StorageImagePreviewService } from './storage-image-preview.service';
 import { StorageObjectService } from './storage-object.service';
@@ -49,6 +51,7 @@ describe('StorageFileService', () => {
       imagePreviewStorage as never,
       {} as PrismaService,
       {} as StorageFileUploadService,
+      new StorageFilePolicyService(storageFilePolicyConfig),
     );
   });
 
@@ -84,6 +87,23 @@ describe('StorageFileService', () => {
       imageFile,
       'small',
     );
+  });
+
+  it('can stream a preview without looking up names of the owner’s other files', async () => {
+    const file = createStorageFile({
+      mimeType: 'image/webp',
+      originalName: 'photo.webp',
+    });
+    ownerStorage.findActiveFileForOwner.mockResolvedValueOnce(file);
+
+    await expect(
+      service.getPreview({
+        fileId: file.id,
+        owner: owner(),
+        includeDisplayName: false,
+      }),
+    ).resolves.toMatchObject({ fileName: 'photo.webp' });
+    expect(ownerStorage.findActiveFiles).not.toHaveBeenCalled();
   });
 });
 

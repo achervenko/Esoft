@@ -13,7 +13,10 @@ describe('StorageFilePrimaryService', () => {
   let auditLog: jest.Mocked<Pick<AuditLogService, 'writeFieldChanges'>>;
   let ownerLock: jest.Mocked<Pick<StorageOwnerLockService, 'lock'>>;
   let policy: jest.Mocked<
-    Pick<StorageFilePolicyService, 'assertCanBePrimary' | 'canBePrimary'>
+    Pick<
+      StorageFilePolicyService,
+      'assertCanBePrimary' | 'canBePrimary' | 'primaryReplacementOrder'
+    >
   >;
   let prisma: { $transaction: jest.Mock };
   let service: StorageFilePrimaryService;
@@ -24,6 +27,7 @@ describe('StorageFilePrimaryService', () => {
     policy = {
       assertCanBePrimary: jest.fn(),
       canBePrimary: jest.fn().mockReturnValue(true),
+      primaryReplacementOrder: jest.fn().mockReturnValue('desc'),
     };
     prisma = {
       $transaction: jest.fn((operation: (tx: unknown) => Promise<unknown>) =>

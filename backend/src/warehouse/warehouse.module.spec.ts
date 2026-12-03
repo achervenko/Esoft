@@ -13,6 +13,11 @@ import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageFileService } from '../storage/storage-file.service';
+import { StorageObjectService } from '../storage/storage-object.service';
+import { StorageFilePolicyService } from '../storage/storage-file-policy.service';
+import { storageFilePolicyConfig } from '../storage/storage-file-policy.config';
+import { WarehouseCatalogModule } from './catalog/catalog.module';
+import { warehouseCatalogPhotoPolicy } from './catalog/catalog-photo.policy';
 import { StorageStagedUploadService } from '../storage/storage-staged-upload.service';
 import { WarehouseModule } from './warehouse.module';
 import { MachineApiKeysService } from '../auth/machine-api-keys.service';
@@ -36,9 +41,19 @@ import { WarehouseIssueSheetsController } from './issue-sheets/issue-sheets.cont
 @Module({
   providers: [
     { provide: StorageFileService, useValue: {} },
+    { provide: StorageObjectService, useValue: {} },
+    {
+      provide: StorageFilePolicyService,
+      useFactory: () => new StorageFilePolicyService(storageFilePolicyConfig),
+    },
     { provide: StorageStagedUploadService, useValue: {} },
   ],
-  exports: [StorageFileService, StorageStagedUploadService],
+  exports: [
+    StorageFileService,
+    StorageObjectService,
+    StorageFilePolicyService,
+    StorageStagedUploadService,
+  ],
 })
 class StorageFixtureModule {}
 
@@ -75,6 +90,13 @@ describe('Warehouse component wiring', () => {
       .useValue({})
       .compile();
     try {
+      const policies = fixture.get(StorageFilePolicyService);
+      const photoType = warehouseCatalogPhotoPolicy.documentType;
+      expect(policies.canBePrimary(photoType)).toBe(false);
+      fixture.get(WarehouseCatalogModule).onModuleInit();
+      expect(policies.canBePrimary(photoType)).toBe(true);
+      expect(policies.usesStoredPreview(photoType)).toBe(true);
+      expect(policies.primaryReplacementOrder(photoType)).toBe('asc');
       const client = fixture.get(WarehouseClient);
       expect(client.stock).toBe(
         fixture

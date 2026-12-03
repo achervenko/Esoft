@@ -20,11 +20,18 @@ export class ImageProcessingService {
     constraints: ImageProcessingConstraints;
     file: UploadedFileInput | undefined;
     versions: readonly ImageProcessingVersion<Size>[];
+    centerSquare?: boolean;
   }): Promise<Array<ProcessedImageVersion<Size>>> {
     this.assertFileIsPresent(params.file);
     this.assertFileMeta(params.file, params.constraints);
 
     const metadata = await this.readMetadata(params.file.buffer);
+    if (
+      !metadata.format ||
+      !DEFAULT_SUPPORTED_MIME_TYPES.has(`image/${metadata.format}`)
+    ) {
+      throwUnsupportedFormat();
+    }
     const width = metadata.width ?? 0;
     const height = metadata.height ?? 0;
 
@@ -48,14 +55,26 @@ export class ImageProcessingService {
       });
     }
 
-    const normalizedBuffer = await this.decodeAndNormalize(
+    const normalized = await this.decodeAndNormalize(
       params.file.buffer,
       params.constraints.maxPixelCount,
     );
+    const side = Math.min(normalized.info.width, normalized.info.height);
+    const imageBuffer = params.centerSquare
+      ? await sharp(normalized.data)
+          .extract({
+            left: Math.floor((normalized.info.width - side) / 2),
+            top: Math.floor((normalized.info.height - side) / 2),
+            width: side,
+            height: side,
+          })
+          .png()
+          .toBuffer()
+      : normalized.data;
 
     return Promise.all(
       params.versions.map(async (version) => ({
-        buffer: await sharp(normalizedBuffer, {
+        buffer: await sharp(imageBuffer, {
           limitInputPixels: params.constraints.maxPixelCount,
         })
           .resize(version.width, version.height ?? version.width, {
@@ -118,7 +137,7 @@ export class ImageProcessingService {
     try {
       return await sharp(buffer, { limitInputPixels: maxPixelCount })
         .rotate()
-        .toBuffer();
+        .toBuffer({ resolveWithObject: true });
     } catch {
       throwInvalidImage();
     }

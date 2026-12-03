@@ -10,16 +10,18 @@ import {
 import { afterEach, beforeEach, vi } from "vitest";
 import {
   warehouseCatalogApi,
-  type WarehouseItem,
+  warehouseCatalogPhotosApi,
+  type WarehouseCatalogListItem,
 } from "../../shared/api/warehouse-catalog-api";
 import { ConfirmationContext } from "../../shared/ui/confirmation-context";
-export const item: WarehouseItem = {
+export const item: WarehouseCatalogListItem = {
   id: "9007199254740993",
   article: "CAT-01",
   name: "Подшипник",
   unit: "шт",
   comment: "Редуктор",
   isActive: true,
+  primaryPhotoId: null,
 };
 export const permissions = ["warehouse.catalog.manage"];
 export const confirm = vi.fn();
@@ -38,6 +40,7 @@ export function renderWarehouse(ui: ReactElement) {
 export function setupWarehouseCatalogTests() {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(warehouseCatalogPhotosApi, "list").mockResolvedValue([]);
     window.history.replaceState(null, "", "#/warehouse/catalog");
     vi.spyOn(warehouseCatalogApi, "list").mockResolvedValue({
       items: [item],

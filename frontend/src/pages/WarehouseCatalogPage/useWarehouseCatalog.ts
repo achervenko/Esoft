@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   warehouseCatalogApi,
   warehouseCatalogError,
   type WarehouseItem,
+  type WarehouseCatalogListItem,
   type WarehouseItemInput,
   type WarehouseCatalogError,
 } from "../../shared/api/warehouse-catalog-api";
@@ -45,7 +46,7 @@ export function useWarehouseCatalog(enabled: boolean) {
   const list = useIncrementalList({
     queryKey: JSON.stringify([settledSearch, query.active, revision]),
     enabled: enabled && query.search === settledSearch,
-    getKey: (item: WarehouseItem) => item.id,
+    getKey: (item: WarehouseCatalogListItem) => item.id,
     loadPage: (offset, signal) => {
       const params = new URLSearchParams({
         limit: "50",
@@ -56,6 +57,17 @@ export function useWarehouseCatalog(enabled: boolean) {
       return warehouseCatalogApi.list(params, signal);
     },
   });
+  const { updateItem } = list;
+  const updatePrimaryPhoto = useCallback(
+    (id: string, primaryPhotoId: number | null) => {
+      updateItem(id, (item) =>
+        item.primaryPhotoId === primaryPhotoId
+          ? item
+          : { ...item, primaryPhotoId },
+      );
+    },
+    [updateItem],
+  );
   useEffect(() => {
     if (
       !enabled ||
@@ -138,6 +150,7 @@ export function useWarehouseCatalog(enabled: boolean) {
     }
   }
   return {
+    updatePrimaryPhoto,
     query,
     setSearch: (search: string) => setQuery((v) => ({ ...v, search })),
     setActive: (active: string) => {

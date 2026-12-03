@@ -7,7 +7,10 @@ import {
 } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { WarehouseCatalogPage } from "./WarehouseCatalogPage";
-import { warehouseCatalogApi } from "../../shared/api/warehouse-catalog-api";
+import {
+  warehouseCatalogApi,
+  warehouseCatalogPhotosApi,
+} from "../../shared/api/warehouse-catalog-api";
 
 import type { WarehouseItem } from "../../shared/api/warehouse-catalog-api";
 import { ApiRequestError } from "../../shared/api/api-error";
@@ -20,6 +23,71 @@ import {
   setupWarehouseCatalogTests,
 } from "./warehouse-catalog-test-utils";
 setupWarehouseCatalogTests();
+
+it("asks before deleting a photo from the icon button", async () => {
+  vi.mocked(warehouseCatalogPhotosApi.list).mockResolvedValue([
+    { id: 8, displayName: "Фото", isPrimary: true },
+  ]);
+  const remove = vi
+    .spyOn(warehouseCatalogPhotosApi, "remove")
+    .mockResolvedValue({
+      id: 8,
+      displayName: "Фото",
+      isPrimary: true,
+    });
+  confirm.mockResolvedValueOnce(false);
+  render(<WarehouseCatalogPage userPermissions={permissions} />);
+  await screen.findByText(item.article);
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const button = await dialog.findByRole("button", { name: "Удалить фото" });
+  expect(button.closest(".equipment-photo-frame")).toContainElement(
+    dialog.getByRole("button", { name: "Открыть фото номенклатуры" }),
+  );
+  fireEvent.click(button);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(remove).toHaveBeenCalledWith(item.id, 8));
+  await waitFor(() =>
+    expect(warehouseCatalogPhotosApi.list).toHaveBeenCalledTimes(2),
+  );
+  expect(warehouseCatalogApi.list).toHaveBeenCalledTimes(1);
+});
+
+it("confirms photo uploads and retries only the failed image with the same key", async () => {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const uploaded = { id: 1, displayName: "Фото", isPrimary: true };
+  const upload = vi
+    .spyOn(warehouseCatalogPhotosApi, "upload")
+    .mockResolvedValue(uploaded)
+    .mockResolvedValueOnce(uploaded)
+    .mockRejectedValueOnce(new Error("Связь прервалась"));
+  render(<WarehouseCatalogPage userPermissions={permissions} />);
+  await screen.findByText(item.article);
+  fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const files = [
+    new File(["first"], "first.png"),
+    new File(["second"], "second.png"),
+  ];
+  fireEvent.change(dialog.getByLabelText("Файлы фотографий"), {
+    target: { files },
+  });
+  expect(upload).not.toHaveBeenCalled();
+  const submit = dialog.getByRole("button", { name: "Загрузить фото" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await dialog.findByText("Связь прервалась");
+  const retry = dialog.getByRole("button", { name: "Повторить" });
+  await waitFor(() => expect(retry).toBeEnabled());
+  fireEvent.click(retry);
+  await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
+  expect(upload.mock.calls[2]).toEqual(upload.mock.calls[1]);
+  expect(upload.mock.calls[0][1]).toBe(files[0]);
+  expect(upload.mock.calls[1][1]).toBe(files[1]);
+});
 
 it("creates trimmed data, prevents double submission and refreshes the list", async () => {
   let finish!: (item: WarehouseItem) => void;

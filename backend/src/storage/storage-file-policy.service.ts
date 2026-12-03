@@ -11,6 +11,7 @@ import {
   STORAGE_FILE_POLICY_CONFIG,
   type StorageFilePolicyConfig,
   type StorageFileDocumentRule,
+  type StorageFileModulePolicy,
 } from './storage-file-policy.config';
 import type { UploadedFileInput } from './storage.types';
 
@@ -21,6 +22,10 @@ export class StorageFilePolicyService {
   >;
   private readonly primaryDocumentTypes: ReadonlySet<StorageDocumentType>;
   private readonly singleDocumentTypes: ReadonlySet<StorageDocumentType>;
+  private readonly modulePolicies = new Map<
+    StorageDocumentType,
+    StorageFileModulePolicy
+  >();
 
   constructor(
     @Inject(STORAGE_FILE_POLICY_CONFIG)
@@ -31,12 +36,36 @@ export class StorageFilePolicyService {
     this.singleDocumentTypes = new Set(config.singleDocumentTypes);
   }
 
+  register(policy: StorageFileModulePolicy) {
+    const type = policy.documentType;
+    if (
+      this.modulePolicies.has(type) ||
+      this.documentRules[type] ||
+      this.primaryDocumentTypes.has(type) ||
+      this.singleDocumentTypes.has(type)
+    ) {
+      throw new Error(`Storage policy already registered for ${type}`);
+    }
+    this.modulePolicies.set(type, policy);
+  }
+
+  usesStoredPreview(type: StorageDocumentType) {
+    return this.modulePolicies.get(type)?.storedPreview === true;
+  }
+
+  primaryReplacementOrder(type: StorageDocumentType) {
+    return this.modulePolicies.get(type)?.primary?.replacementOrder ?? 'desc';
+  }
+
   async assertFileMatchesDocumentType(params: {
     documentType: StorageDocumentType;
     file: UploadedFileInput;
     rule?: StorageFileDocumentRule;
   }) {
-    const rule = params.rule ?? this.documentRules[params.documentType];
+    const rule =
+      params.rule ??
+      this.modulePolicies.get(params.documentType)?.documentRule ??
+      this.documentRules[params.documentType];
 
     if (!rule) {
       return;
@@ -145,7 +174,10 @@ export class StorageFilePolicyService {
   }
 
   canBePrimary(documentType: StorageDocumentType) {
-    return this.primaryDocumentTypes.has(documentType);
+    return (
+      this.primaryDocumentTypes.has(documentType) ||
+      this.modulePolicies.get(documentType)?.primary !== undefined
+    );
   }
 
   private isSingleDocumentType(documentType: StorageDocumentType) {

@@ -136,8 +136,9 @@ export class StorageFilePrimaryService {
       return;
     }
 
+    const order = this.policy.primaryReplacementOrder(file.documentType);
     const nextPrimaryFile = await tx.storageFile.findFirst({
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: order }, { id: order }],
       where: {
         deletedAt: null,
         isImmutable: false,

@@ -12,15 +12,29 @@ import {
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import type { Auth } from '../../auth/auth.config';
 import { WarehouseCatalogService } from './catalog.service';
+import { WarehouseCatalogPhotoService } from './catalog-photo.service';
 
 @Controller('api/warehouse/items')
 export class WarehouseCatalogController {
-  constructor(private readonly catalog: WarehouseCatalogService) {}
+  constructor(
+    private readonly catalog: WarehouseCatalogService,
+    private readonly photos: WarehouseCatalogPhotoService,
+  ) {}
 
   @Get()
   @RequirePermission(WAREHOUSE_PERMISSIONS.CATALOG_MANAGE)
-  list(@Query() query: unknown) {
-    return this.catalog.list(query);
+  async list(@Query() query: unknown) {
+    const page = await this.catalog.list(query);
+    const photoIds = await this.photos.findPrimaryIds(
+      page.items.map(({ id }) => id),
+    );
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        ...item,
+        primaryPhotoId: photoIds.get(item.id) ?? null,
+      })),
+    };
   }
 
   @Get(':id')
