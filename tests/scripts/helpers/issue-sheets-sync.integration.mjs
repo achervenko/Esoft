@@ -160,6 +160,22 @@ export async function verifySync(c, sourceCode, document, row, simulator) {
   assert.deepEqual(windows[2], windows[3]);
   useDocuments([rejected]);
   assert.deepEqual(summary(await run()), ["FAILED", 1, 0, 0, 1]);
+  const unmapped = {
+    ...row,
+    id: randomUUID(),
+    lines: row.lines.map((line) => ({ ...line, warehouse_id: randomUUID() })),
+  };
+  useDocuments([unmapped]);
+  const skipped = await run();
+  assert.deepEqual(summary(skipped), ["SUCCESS", 1, 0, 1, 0]);
+  assert.equal(skipped.errorCode, null);
+  assert.ok(+(await state()).syncedThrough > +lastSuccess);
+  assert.equal(
+    await c.prisma.warehouseIssueSheet.count({
+      where: { externalId: unmapped.id },
+    }),
+    0,
+  );
   useDocuments([]);
   assert.deepEqual(summary(await run()), ["SUCCESS", 0, 0, 0, 0]);
   const saved = await state();

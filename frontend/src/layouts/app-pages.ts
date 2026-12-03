@@ -40,6 +40,11 @@ export const WarehouseStockPage = lazyNamedPage(() =>
     (module) => module.WarehouseStockPage,
   ),
 );
+export const WarehouseIssueSheetsPage = lazyNamedPage(() =>
+  import("../pages/WarehouseIssueSheetsPage/WarehouseIssueSheetsPage").then(
+    (module) => module.WarehouseIssueSheetsPage,
+  ),
+);
 export const WarehouseReceiptsPage = lazyNamedPage(() =>
   import("../pages/WarehouseReceiptsPage/WarehouseReceiptsPage").then(
     (module) => module.WarehouseReceiptsPage,

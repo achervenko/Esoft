@@ -26,6 +26,9 @@ export function ReservationItemRow({
 }) {
   const detailsId = useId();
   const manage = hasPermission(permissions, "warehouse.reservations.manage");
+  const canDecreaseClosed =
+    r.order.closed &&
+    hasPermission(permissions, "warehouse.reservations.decrease");
   const coverage = hasPermission(
     permissions,
     "warehouse.reservations.coverage.manage",
@@ -71,6 +74,22 @@ export function ReservationItemRow({
       </button>
       {expanded && (
         <div className="reservation-item-locations" id={detailsId}>
+          {r.order.closed && (
+            <p>
+              Закреплено на складе {formatStockQuantity(r.coveredQuantity)}{" "}
+              {r.item.unit}. Не обеспечено{" "}
+              {formatStockQuantity(r.deficitQuantity)} {r.item.unit}.
+            </p>
+          )}
+          {canDecreaseClosed && onOperation && (
+            <button
+              type="button"
+              className="admin-secondary-button"
+              onClick={() => onOperation({ kind: "decrease", reservation: r })}
+            >
+              Снять резерв или потребность
+            </button>
+          )}
           {places.map((a) => (
             <div
               key={a.id}

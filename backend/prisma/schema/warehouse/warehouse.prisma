@@ -109,6 +109,8 @@ model WarehouseIssueSheetLine {
   components WarehouseIssueSheetLine[] @relation("IssueSheetKit")
   @@index([kitLineId], map: "idx_issue_sheet_kit_line")
   sourceAssembly Json? @map("source_assembly") @db.JsonB
+  externalItemId String? @map("external_item_id") @db.Uuid
+  manualItemMatch Boolean @default(false) @map("manual_item_match")
   assemblyAllocations WarehouseIssueSheetAllocation[]
   orderId String? @map("order_id") @db.Uuid
   externalOrderId String? @map("external_order_id") @db.Uuid

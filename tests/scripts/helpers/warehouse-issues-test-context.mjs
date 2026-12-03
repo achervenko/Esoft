@@ -89,10 +89,17 @@ export async function createWarehouseIssuesTestContext(prisma) {
     "warehouse/issue-sheets/one-c-issue-sheet-mapping.service.js",
   );
   const catalog = new WarehouseCatalogExternalLinksService(undefined, audit);
+  const { NotificationsService } = load(
+    "notifications/notifications.service.js",
+  );
+  const { WarehouseNotificationsService } = load(
+    "warehouse/warehouse-notifications.service.js",
+  );
   const documents = new OneCIssueSheetDocumentService(
     txs,
     sheetLines,
     new OneCIssueSheetMappingService(sheetLines, catalog),
+    new WarehouseNotificationsService(new NotificationsService(prisma)),
   );
   const sheetImport = new OneCIssueSheetImportService(
     new OneCIssueSheetSnapshotsService(txs),

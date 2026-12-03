@@ -2,6 +2,10 @@ import { sourceDocument } from "./issue-sheets.fixture.mjs";
 import { startSimulator } from "./issue-sheets-simulator.mjs";
 import { verifySync } from "./issue-sheets-sync.integration.mjs";
 import {
+  verifyManualMatches,
+  verifyRevisionWarnings,
+} from "./issue-sheets-manual-matches.integration.mjs";
+import {
   importKit,
   verifyKitConflict,
   verifyPagination,
@@ -33,6 +37,8 @@ export async function importFromSimulator(c, sourceCode, document) {
     );
     await verifyFullKit(c, full);
     await verifyQuietSourceChanges(c, row, sync, simulator);
+    await verifyManualMatches(c, sourceCode, row, sync, simulator);
+    await verifyRevisionWarnings(c, sourceCode, row, sync, simulator);
     return { id: sync.sheetId };
   } finally {
     await simulator.close();

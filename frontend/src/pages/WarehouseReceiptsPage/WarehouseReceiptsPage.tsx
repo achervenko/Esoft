@@ -8,9 +8,6 @@ import { ReceiptList } from "./ReceiptList";
 import { defaultPreferences } from "./receipt-list-preferences";
 import "../../shared/ui/AdminPage.css";
 import "./WarehouseReceipts.css";
-import "./ReceiptList.css";
-import "./ReceiptCards.css";
-import "./ReceiptStates.css";
 import "./ReceiptManualForm.css";
 
 export function WarehouseReceiptsPage({
@@ -42,7 +39,9 @@ export function WarehouseReceiptsPage({
     );
   const back = () => setHashRoute(returnTo ?? "#/warehouse/receipts");
   return (
-    <section className="admin-page warehouse-receipts-page">
+    <section
+      className={`admin-page warehouse-receipts-page${receiptId ? " warehouse-document-details" : ""}`}
+    >
       {receiptId ? (
         <ReceiptDetails
           key={`${actorId}:${receiptId}`}

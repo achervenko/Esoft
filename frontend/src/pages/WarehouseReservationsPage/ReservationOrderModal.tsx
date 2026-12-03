@@ -13,16 +13,18 @@ import "./ReservationOrderModal.css";
 
 export function ReservationOrderModal({
   order,
+  orderId = order?.id,
   onClose,
   permissions = [],
   onChanged,
 }: {
-  order: ReservationOrderSummary["order"];
+  order?: ReservationOrderSummary["order"];
+  orderId?: string;
   onClose: () => void;
   permissions?: readonly string[] | null;
   onChanged?: () => void;
 }) {
-  const query = useReservationOrder(order.id);
+  const query = useReservationOrder(orderId ?? "");
   const [operation, setOperation] = useState<ReservationOperation | null>(null);
   const refresh = () => {
     query.refresh();
@@ -30,6 +32,7 @@ export function ReservationOrderModal({
   };
 
   const { summary, error, retry, list } = query;
+  const document = summary?.order ?? order;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
   const toggle = (id: string) =>
@@ -42,18 +45,14 @@ export function ReservationOrderModal({
   return (
     <AdminModal
       className="reservation-order-modal"
-      title={`Заказ №${summary?.order.number ?? order.number}`}
+      title={document ? `Заказ №${document.number}` : "Резервы заказа"}
       onClose={onClose}
     >
       <div className="reservation-modal-body">
         <div className="reservation-modal-top">
           <div className="reservation-modal-order">
-            <div>
-              {(summary?.order.name ?? order.name) && (
-                <strong>{summary?.order.name ?? order.name}</strong>
-              )}
-            </div>
-            <OrderStatus status={summary?.order.status ?? order.status} />
+            <div>{document?.name && <strong>{document.name}</strong>}</div>
+            {document && <OrderStatus status={document.status} />}
           </div>
           <SearchToolbar
             value={query.search}
@@ -110,7 +109,7 @@ export function ReservationOrderModal({
         <ReservationOperationForm
           key={JSON.stringify(operation)}
           operation={operation}
-          orderId={order.id}
+          orderId={orderId}
           onClose={() => setOperation(null)}
           onSaved={() => {
             setOperation(null);

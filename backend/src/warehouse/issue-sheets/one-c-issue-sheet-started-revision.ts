@@ -8,6 +8,10 @@ import { sheetDto } from './issue-sheets.model';
 import type { WarehouseIssueSheetTransactions } from './issue-sheets-transaction.service';
 import type { OneCIssueSheetMappingService } from './one-c-issue-sheet-mapping.service';
 import type { parseOneCIssueSheetDocument } from './one-c-issue-sheets';
+import {
+  assemblyId,
+  recoverLegacySourceMatches,
+} from './issue-sheets-source-matches';
 
 export async function applyStartedRevision(
   tx: Prisma.TransactionClient,
@@ -24,6 +28,7 @@ export async function applyStartedRevision(
     include: { assemblyAllocations: { select: { quantity: true } } },
     orderBy: { rowNumber: 'asc' },
   });
+  await recoverLegacySourceMatches(tx, sheet, sourceSystem, current);
   let warehouseId: bigint;
   let groups: Awaited<ReturnType<OneCIssueSheetMappingService['resolveLines']>>;
   try {
@@ -37,6 +42,8 @@ export async function applyStartedRevision(
       sourceSystem,
       warehouseId,
       document.lines,
+      [],
+      current,
     );
   } catch (error) {
     if (!(error instanceof HttpException) || error.getStatus() !== 409)
@@ -48,32 +55,75 @@ export async function applyStartedRevision(
     warehouseId === sheet.warehouseId ? groups : [],
   );
   if (blockers.length) return { blockers };
-  const previousWork = current.filter((row) => row.sourceAssembly === null);
-  const nextWork = groups.flatMap(({ row, components }) =>
-    components.length ? components : [row],
-  );
   const workKey = (
     row: Pick<
-      (typeof nextWork)[number],
+      (typeof groups)[number]['row'],
       | 'itemId'
+      | 'externalItemId'
       | 'sourceArticle'
       | 'sourceName'
       | 'unitSnapshot'
       | 'orderId'
       | 'externalOrderId'
     > & { quantity: string | Prisma.Decimal },
+  ) => [
+    row.itemId?.toString(),
+    row.externalItemId,
+    row.sourceArticle,
+    row.sourceName,
+    row.unitSnapshot,
+    row.orderId,
+    row.externalOrderId,
+    row.quantity.toString(),
+  ];
+  const groupKey = (
+    row: Parameters<typeof workKey>[0] & { sourceAssembly?: unknown },
+    components: Parameters<typeof workKey>[0][],
   ) =>
     JSON.stringify([
-      row.itemId?.toString(),
-      row.sourceArticle,
-      row.sourceName,
-      row.unitSnapshot,
-      row.orderId,
-      row.externalOrderId,
-      row.quantity.toString(),
+      workKey(row),
+      assemblyId(row),
+      components.map((component) => JSON.stringify(workKey(component))).sort(),
     ]);
-  const from = previousWork.map(workKey).sort();
-  const to = nextWork.map(workKey).sort();
+  const children = new Map<bigint, typeof current>();
+  for (const row of current) {
+    if (row.kitLineId === null) continue;
+    const siblings = children.get(row.kitLineId) ?? [];
+    siblings.push(row);
+    children.set(row.kitLineId, siblings);
+  }
+  const parents = current.filter((row) => row.kitLineId === null);
+  const key = (row: Parameters<typeof workKey>[0]) =>
+    JSON.stringify(workKey(row));
+  const moved = new Set<bigint>();
+  const nextWork = groups.flatMap(({ row, components }) =>
+    components.length ? components : [row],
+  );
+  for (const { row, components, previousRows } of groups) {
+    const parentId = previousRows.get(row.rowNumber);
+    if (parentId === undefined) continue;
+    for (const component of components) {
+      const componentKey = key(component);
+      const old = current.filter((entry) => key(entry) === componentKey);
+      if (
+        old.length !== 1 ||
+        old[0].kitLineId !== null ||
+        old[0].sourceAssembly !== null ||
+        !old[0].itemId ||
+        nextWork.filter((entry) => key(entry) === componentKey).length !== 1
+      )
+        continue;
+      moved.add(old[0].id);
+      children.set(parentId, [...(children.get(parentId) ?? []), old[0]]);
+    }
+  }
+  const from = parents
+    .filter((row) => !moved.has(row.id))
+    .map((row) => groupKey(row, children.get(row.id) ?? []))
+    .sort();
+  const to = groups
+    .map(({ row, components }) => groupKey(row, components))
+    .sort();
   const changes: string[] = [];
   if (sheet.name !== document.number)
     changes.push(`номер ${sheet.name} → ${document.number}`);

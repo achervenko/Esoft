@@ -89,6 +89,15 @@ export async function receiptsImport(c, t) {
       await Promise.all([sync(), sync()]);
       assert.equal((await history()).length, 2);
       const active = (await history()).find((row) => !row.resolvedAt);
+      assert.equal(
+        active.targetPath,
+        `#/warehouse/reservations?orderId=${f.first.id}`,
+      );
+      assert.ok(
+        (
+          await c.notifications.list(c.keeper.id, { filter: "unread" })
+        ).items.some(({ id }) => id === active.id),
+      );
       const unread = async () =>
         (
           await c.notifications.list(c.admin.id, { filter: "unread" })

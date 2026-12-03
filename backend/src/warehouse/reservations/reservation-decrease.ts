@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { AuditAction, AuditModule, Prisma } from '@prisma/client';
 import type { AuditLogService } from '../../audit/audit-log.service';
 import { stockError } from '../stock/stock.errors';
@@ -12,12 +13,14 @@ import {
   type ReservationContext,
 } from './reservation-common';
 import { stockId, stockQuantity } from '../stock/stock.validation';
+import { CLOSED_ORDER_STATUS } from '../../orders/orders.constants';
 
 export type DecreaseReservationInput = {
   reservationId: string;
   allocations: { locationId: string; quantity: string | Prisma.Decimal }[];
   deficitQuantity: string | Prisma.Decimal;
   expectedQuantity?: string | Prisma.Decimal;
+  closedOrderOnly?: boolean;
 };
 
 export async function decreaseReservation(
@@ -69,6 +72,16 @@ export async function decreaseReservation(
       [...quantities.keys()].map(String),
     );
   await lockReservation(tx, orderId, itemId);
+  if (input.closedOrderOnly) {
+    const [order] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM customer_orders WHERE id = ${orderId}::uuid FOR SHARE
+    `;
+    if (order?.status !== CLOSED_ORDER_STATUS)
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Кладовщик может снять резерв только с закрытого заказа.',
+      });
+  }
   const current = await tx.warehouseReservation.findUniqueOrThrow({
     where: { id },
     include: { allocations: { orderBy: { locationId: 'asc' } } },

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import type { Permission } from '../../auth/permission-policy';
+import { hasPermission, type Permission } from '../../auth/permission-policy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { stockError } from '../stock/stock.errors';
 import { lockStockBalances } from '../stock/stock-locks';
@@ -57,8 +57,16 @@ export class WarehouseReservationsService {
   decrease(id: string, value: unknown, actor: string) {
     const reservationId = parseReservationUuid(id, 'reservationId');
     const { comment, ...input } = parseDecrease(value);
-    return this.command(actor, RESERVATIONS_MANAGE, comment, (context) =>
-      this.manager.decrease(context, { reservationId, ...input }),
+    return this.command(
+      actor,
+      WAREHOUSE_PERMISSIONS.RESERVATIONS_DECREASE,
+      comment,
+      (context, role) =>
+        this.manager.decrease(context, {
+          reservationId,
+          ...input,
+          closedOrderOnly: !hasPermission(role, RESERVATIONS_MANAGE),
+        }),
     );
   }
 
@@ -151,13 +159,19 @@ export class WarehouseReservationsService {
     comment: string | undefined,
     execute: (
       context: ReservationContext,
+      role: string | null,
     ) => Promise<{ reservation: { id: string } }>,
     request?: { key: string; hash: string },
   ) {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          await assertReservationAccess(tx, actor, permission, true);
+          const user = await assertReservationAccess(
+            tx,
+            actor,
+            permission,
+            true,
+          );
           const key = request && {
             actorUserId: actor,
             requestKey: request.key,
@@ -179,11 +193,14 @@ export class WarehouseReservationsService {
               >;
             }
           }
-          const { reservation } = await execute({
-            tx,
-            actorUserId: actor,
-            comment,
-          });
+          const { reservation } = await execute(
+            {
+              tx,
+              actorUserId: actor,
+              comment,
+            },
+            user.role,
+          );
           const response = await readReservation(tx, reservation.id);
           if (request && key)
             await tx.warehouseReservationRequest.create({

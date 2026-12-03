@@ -6,7 +6,7 @@ import {
 } from './one-c-issue-sheet-document-write';
 import { applyStartedRevision } from './one-c-issue-sheet-started-revision';
 import { recordConflict } from './one-c-issue-sheet-source-conflicts';
-import { createHash } from 'node:crypto';
+import { issueSheetDocumentHash } from './issue-sheets-source-matches';
 import { WarehouseIssueSheetLinesService } from './issue-sheets-lines.service';
 import { sheetConflict, sheetDto } from './issue-sheets.model';
 import {
@@ -15,6 +15,7 @@ import {
 } from './issue-sheets-transaction.service';
 import { OneCIssueSheetMappingService } from './one-c-issue-sheet-mapping.service';
 import type { parseOneCIssueSheetDocument } from './one-c-issue-sheets';
+import { WarehouseNotificationsService } from '../warehouse-notifications.service';
 
 @Injectable()
 export class OneCIssueSheetDocumentService {
@@ -22,6 +23,7 @@ export class OneCIssueSheetDocumentService {
     private readonly transactions: WarehouseIssueSheetTransactions,
     private readonly lines: WarehouseIssueSheetLinesService,
     private readonly mapping: OneCIssueSheetMappingService,
+    private readonly notifications: WarehouseNotificationsService,
   ) {}
 
   async importDocument(
@@ -44,14 +46,7 @@ export class OneCIssueSheetDocumentService {
         'WAREHOUSE_ISSUE_SHEET_SOURCE_WAREHOUSE',
         'Лист 1С должен относиться к одному складу.',
       );
-    const sourceHash = createHash('sha256')
-      .update(
-        JSON.stringify({
-          ...document,
-          lines: [...document.lines].sort((a, b) => a.rowNumber - b.rowNumber),
-        }),
-      )
-      .digest('hex');
+    const sourceHash = issueSheetDocumentHash(document);
 
     const result = await this.transactions.run(
       actor,
@@ -88,46 +83,59 @@ export class OneCIssueSheetDocumentService {
           await this.lines.restoreMissingOrders(tx, previous, actor);
           return sheetDto(previous);
         }
+        const issued =
+          previous &&
+          (await tx.warehouseIssue.count({
+            where: { issueSheetLine: { issueSheetId: previous.id } },
+          }));
+        if (previous && issued) {
+          await this.notifications.issueSheetChangedAfterIssue(
+            tx,
+            previous,
+            sourceHash,
+            canceled,
+          );
+          const saved = await tx.warehouseIssueSheet.update({
+            where: { id: previous.id },
+            data: {
+              ignoredSourceHash: sourceHash,
+              sourceConflict: Prisma.DbNull,
+            },
+          });
+          await this.transactions.writeAudit(
+            tx,
+            actor,
+            previous.id,
+            sheetDto(previous),
+            {
+              decision: 'KEEP_AFTER_ISSUE',
+              revision: sourceHash,
+              canceled,
+              sheet: sheetDto(saved),
+            },
+          );
+          return sheetDto(saved);
+        }
         const hasWarehouseActivity =
           previous &&
           (canceled || previous.status === 'IN_PROGRESS') &&
-          ((await tx.warehouseIssueSheetAllocation.count({
+          (await tx.warehouseIssueSheetAllocation.count({
             where: { line: { issueSheetId: previous.id } },
-          })) ||
-            (await tx.warehouseIssue.count({
-              where: { issueSheetLine: { issueSheetId: previous.id } },
-            })));
+          }));
         if (
           previous?.status === 'IN_PROGRESS' &&
           (hasWarehouseActivity || previous.sourceConflict)
         ) {
-          const issued = await tx.warehouseIssue.count({
-            where: { issueSheetLine: { issueSheetId: previous.id } },
-          });
-          if (!issued) {
-            if (!canceled && !previous.sourceConflict) {
-              const applied = await this.applyStartedRevision(
-                tx,
-                previous,
-                sourceHash,
-                document,
-                sourceSystem,
-                actor,
-              );
-              if ('sheet' in applied) return applied.sheet;
-              await recordConflict(
-                tx,
-                this.transactions,
-                previous,
-                sourceHash,
-                document,
-                sourceSystem,
-                actor,
-                applied.blockers,
-              );
-              return 'SOURCE_CONFLICT' as const;
-            }
-
+          if (!canceled && !previous.sourceConflict) {
+            const applied = await this.applyStartedRevision(
+              tx,
+              previous,
+              sourceHash,
+              document,
+              sourceSystem,
+              actor,
+            );
+            if ('sheet' in applied) return applied.sheet;
             await recordConflict(
               tx,
               this.transactions,
@@ -136,9 +144,21 @@ export class OneCIssueSheetDocumentService {
               document,
               sourceSystem,
               actor,
+              applied.blockers,
             );
             return 'SOURCE_CONFLICT' as const;
           }
+
+          await recordConflict(
+            tx,
+            this.transactions,
+            previous,
+            sourceHash,
+            document,
+            sourceSystem,
+            actor,
+          );
+          return 'SOURCE_CONFLICT' as const;
         }
         if (canceled) {
           if (!previous || previous.status === 'CANCELLED') return null;

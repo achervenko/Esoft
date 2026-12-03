@@ -94,6 +94,12 @@ export const sidebarSections: SidebarSection[] = [
             permission: "warehouse.receipts.read",
           },
           {
+            href: "#/warehouse/issue-sheets",
+            icon: ClipboardList,
+            label: "Листы сборки",
+            permission: "warehouse.issue-sheets.manage",
+          },
+          {
             href: "#/warehouse/reservations",
             icon: ClipboardList,
             label: "Резервы",

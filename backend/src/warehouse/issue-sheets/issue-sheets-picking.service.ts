@@ -47,7 +47,7 @@ export class WarehouseIssueSheetPickingService {
       async (tx) => {
         const sheet = await lockIssueSheet(tx, sheetId);
         assertNoSourceConflict(sheet);
-        if (!['READY', 'IN_PROGRESS'].includes(sheet.status))
+        if (!['DRAFT', 'READY', 'IN_PROGRESS'].includes(sheet.status))
           sheetConflict(
             'WAREHOUSE_ISSUE_SHEET_STATE',
             'Лист не открыт для отбора.',
@@ -202,7 +202,7 @@ export class WarehouseIssueSheetPickingService {
           remainingToPick: remaining.minus(after).toString(),
           status: 'IN_PROGRESS',
         };
-        if (sheet.status === 'READY')
+        if (sheet.status !== 'IN_PROGRESS')
           await tx.warehouseIssueSheet.update({
             where: { id: sheetId },
             data: { status: result.status },

@@ -12,7 +12,12 @@ import { ReceiptPlaceForm } from "./ReceiptPlaceForm";
 import { hasPendingReceiptSubmission } from "./useReceiptSubmission";
 import { groupReceiptPlacements } from "./receipt-placement-locations";
 import { quantityMilli } from "./receipt-utils";
-import "./ReceiptPlacementStepper.css";
+import {
+  WarehouseDocumentSteps,
+  WarehouseDocumentPosition,
+  WarehouseDocumentQuantities,
+  WarehouseDocumentNavigation,
+} from "../../shared/warehouse/WarehouseDocumentDetails";
 
 const unfinished = (line: ReceiptLine) =>
   line.sourceType === "GOODS" &&
@@ -79,21 +84,17 @@ export function ReceiptPlacementStepper({
   };
   return (
     <section className="receipt-placement" aria-label="Пошаговое размещение">
-      <nav className="receipt-placement-progress" aria-label="Позиции прихода">
-        {lines.map((entry, i) => (
-          <button
-            key={entry.id}
-            type="button"
-            disabled={saving}
-            aria-label={`Позиция ${i + 1}: ${entry.name}`}
-            aria-current={
-              !summary && entry.id === line?.id ? "step" : undefined
-            }
-            data-complete={!needsAction(entry)}
-            onClick={() => choose(entry.id)}
-          />
-        ))}
-      </nav>
+      <WarehouseDocumentSteps
+        label="Позиции прихода"
+        steps={lines.map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          complete: !needsAction(entry),
+        }))}
+        index={summary ? null : index}
+        disabled={saving}
+        onSelect={choose}
+      />
       {summary ? (
         <section className="admin-card receipt-placement-card">
           <h2>
@@ -134,167 +135,137 @@ export function ReceiptPlacementStepper({
           )}
         </section>
       ) : (
-        <>
-          <div className="receipt-placement-position">
-            <span>Позиция</span>
-            <strong>
-              {index + 1} / {lines.length}
-            </strong>
-          </div>
-          <section className="admin-card receipt-placement-card">
-            <WarehouseItemIdentity name={line.name} article={line.article} />
-            {line.order && (
-              <p>
-                Заказ 1С: <strong>{line.order.number ?? "Без номера"}</strong>
-                {line.order.name && ` · ${line.order.name}`}
-              </p>
-            )}
-            <dl className="receipt-placement-totals">
-              <div>
-                <dt>Размещено</dt>
-                <dd>
-                  {formatStockQuantity(line.placed)} <small>{line.unit}</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Осталось</dt>
-                <dd>
-                  {formatStockQuantity(line.remaining)}{" "}
-                  <small>{line.unit}</small>
-                </dd>
-              </div>
-            </dl>
-            {!line.itemId && (
-              <div>
-                {canMap && receipt.source === "ONE_C" ? (
-                  <div className="receipt-placement-item-actions">
-                    {hasPermission(permissions, "warehouse.catalog.manage") && (
-                      <button
-                        type="button"
-                        className="admin-primary-button"
-                        disabled={saving}
-                        onClick={() => onMap(line, "create")}
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                        Создать
-                      </button>
-                    )}
+        <WarehouseDocumentPosition index={index} total={lines.length}>
+          <WarehouseItemIdentity name={line.name} article={line.article} />
+          {line.order && (
+            <p>
+              Заказ 1С: <strong>{line.order.number ?? "Без номера"}</strong>
+              {line.order.name && ` · ${line.order.name}`}
+            </p>
+          )}
+          <WarehouseDocumentQuantities
+            unit={line.unit}
+            values={[
+              { label: "Размещено", quantity: line.placed },
+              { label: "Осталось", quantity: line.remaining },
+            ]}
+          />
+          {!line.itemId && (
+            <div>
+              {canMap && receipt.source === "ONE_C" ? (
+                <div className="receipt-placement-item-actions">
+                  {hasPermission(permissions, "warehouse.catalog.manage") && (
                     <button
                       type="button"
-                      className="admin-secondary-button"
+                      className="admin-primary-button"
                       disabled={saving}
-                      onClick={() => onMap(line, "match")}
+                      onClick={() => onMap(line, "create")}
                     >
-                      <Link2 size={16} aria-hidden="true" />
-                      Сопоставить
+                      <Plus size={16} aria-hidden="true" />
+                      Создать
                     </button>
-                  </div>
-                ) : (
-                  <p className="receipt-placement-item-status" role="status">
-                    Номенклатура не сопоставлена
-                  </p>
-                )}
-              </div>
-            )}
-            {line.sourceType !== "GOODS" && (
-              <Notice>Тип «{line.sourceType}» нельзя разместить.</Notice>
-            )}
-            {line.reconciledToLineId && (
-              <Notice>
-                Позиция связана с ручным приходом. Повторное размещение не
-                требуется.
-              </Notice>
-            )}
-            {locations.length > 0 && (
-              <ul
-                className="receipt-placement-locations"
-                aria-label="Сохранённые размещения"
-              >
-                {locations.map((entry) => (
-                  <li
-                    key={entry.storageLocationId}
-                    className="receipt-placement-location"
+                  )}
+                  <button
+                    type="button"
+                    className="admin-secondary-button"
+                    disabled={saving}
+                    onClick={() => onMap(line, "match")}
                   >
-                    <div className="receipt-placement-location-heading">
-                      <MapPin size={18} aria-hidden="true" />
-                      <strong>{entry.location.name ?? "Место хранения"}</strong>
-                    </div>
-                    <div className="receipt-placement-location-result">
-                      <strong>
-                        {formatStockQuantity(entry.quantity)}{" "}
-                        <small>{line.unit}</small>
-                      </strong>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {canPlace && (!blocked || pending) ? (
-              <ReceiptPlaceForm
-                key={`${line.id}:${line.remaining}:${line.placed}`}
-                inline
-                canReadStock={hasPermission(
-                  permissions,
-                  "warehouse.stock.read",
-                )}
-                disabled={saving}
-                actorId={actorId}
-                receipt={receipt}
-                line={line}
-                onSavingChange={onSavingChange}
-                onClose={() => {}}
-                onSaved={() => {
-                  onPositionChange(line.id);
-                  onSaved();
-                }}
-              />
-            ) : (
-              canPlace &&
-              unfinished(line) && (
-                <button className="admin-primary-button" disabled>
-                  Разместить
-                </button>
-              )
-            )}
-          </section>
-        </>
+                    <Link2 size={16} aria-hidden="true" />
+                    Сопоставить
+                  </button>
+                </div>
+              ) : (
+                <p className="receipt-placement-item-status" role="status">
+                  Номенклатура не сопоставлена
+                </p>
+              )}
+            </div>
+          )}
+          {line.sourceType !== "GOODS" && (
+            <Notice>Тип «{line.sourceType}» нельзя разместить.</Notice>
+          )}
+          {line.reconciledToLineId && (
+            <Notice>
+              Позиция связана с ручным приходом. Повторное размещение не
+              требуется.
+            </Notice>
+          )}
+          {locations.length > 0 && (
+            <ul
+              className="receipt-placement-locations"
+              aria-label="Сохранённые размещения"
+            >
+              {locations.map((entry) => (
+                <li
+                  key={entry.storageLocationId}
+                  className="receipt-placement-location"
+                >
+                  <div className="receipt-placement-location-heading">
+                    <MapPin size={18} aria-hidden="true" />
+                    <strong>{entry.location.name ?? "Место хранения"}</strong>
+                  </div>
+                  <div className="receipt-placement-location-result">
+                    <strong>
+                      {formatStockQuantity(entry.quantity)}{" "}
+                      <small>{line.unit}</small>
+                    </strong>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canPlace && (!blocked || pending) ? (
+            <ReceiptPlaceForm
+              key={`${line.id}:${line.remaining}:${line.placed}`}
+              inline
+              canReadStock={hasPermission(permissions, "warehouse.stock.read")}
+              disabled={saving}
+              actorId={actorId}
+              receipt={receipt}
+              line={line}
+              onSavingChange={onSavingChange}
+              onClose={() => {}}
+              onSaved={() => {
+                onPositionChange(line.id);
+                onSaved();
+              }}
+            />
+          ) : (
+            canPlace &&
+            unfinished(line) && (
+              <button className="admin-primary-button" disabled>
+                Разместить
+              </button>
+            )
+          )}
+        </WarehouseDocumentPosition>
       )}
-      <footer className="receipt-placement-navigation">
-        <button
-          className="admin-secondary-button"
-          disabled={saving || (!summary && index === 0)}
-          onClick={() => {
-            if (summary) onExit();
-            else choose(lines[index - 1].id);
-          }}
-        >
-          {summary ? "Выйти" : "Назад"}
-        </button>
-        {!summary && (
-          <button
-            className="admin-primary-button"
-            disabled={saving}
-            onClick={() => {
-              if (
-                summary ||
-                (index + 1 === lines.length && !remaining.length)
-              ) {
-                onExit();
-              } else {
-                choose(
-                  index + 1 < lines.length ? lines[index + 1].id : "summary",
-                );
+      <WarehouseDocumentNavigation
+        back={{
+          label: summary ? "Выйти" : "Назад",
+          disabled: saving || (!summary && index === 0),
+          onClick: () => (summary ? onExit() : choose(lines[index - 1].id)),
+        }}
+        next={
+          summary
+            ? undefined
+            : {
+                label:
+                  index + 1 < lines.length
+                    ? "Далее"
+                    : remaining.length
+                      ? "Итоги →"
+                      : "Выйти",
+                disabled: saving,
+                onClick: () => {
+                  if (index + 1 < lines.length) choose(lines[index + 1].id);
+                  else if (remaining.length) choose("summary");
+                  else onExit();
+                },
               }
-            }}
-          >
-            {summary || (index + 1 === lines.length && !remaining.length)
-              ? "Выйти"
-              : index + 1 < lines.length
-                ? "Далее"
-                : "Итоги →"}
-          </button>
-        )}
-      </footer>
+        }
+      />
     </section>
   );
 }

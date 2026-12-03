@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 export async function verifyApiCommands(
   c,
   t,
-  { request, closed, input, admin },
+  { request, closed, input, admin, keeper },
 ) {
   let id;
   await t.test(
@@ -81,7 +81,7 @@ export async function verifyApiCommands(
       await request("GET", path + "/history", 403, undefined, "operator");
       const details = await request("GET", path, 200, undefined, "keeper");
       assert.equal(details.order.closed, true);
-      await request("POST", path + "/decrease", 403, {}, "keeper");
+      await request("POST", path + "/decrease", 400, {}, "keeper");
       const placement = { locationId: c.loc(c.a), quantity: "2" };
       const release = {
         allocations: [{ ...placement, quantity: "1" }],
@@ -114,10 +114,16 @@ export async function verifyApiCommands(
         comment: "Восстановление",
       });
       assert.equal(restored.deficitQuantity, "1");
-      const partial = await request("POST", path + "/decrease", 201, {
-        ...release,
-        comment: "Частично снято",
-      });
+      const partial = await request(
+        "POST",
+        path + "/decrease",
+        201,
+        {
+          ...release,
+          comment: "Частично снято",
+        },
+        "keeper",
+      );
       assert.equal(partial.quantity, "6");
       assert.equal(partial.deficitQuantity, "0");
       const full = await request("POST", path + "/decrease", 201, {
@@ -167,7 +173,10 @@ export async function verifyApiCommands(
       );
       assert.ok(
         history.items.every(
-          (row) => row.userId === admin.id && row.reservationId === id,
+          (row) =>
+            row.userId ===
+              (row.operation === "DECREASE" ? keeper.id : admin.id) &&
+            row.reservationId === id,
         ),
       );
       assert.equal(

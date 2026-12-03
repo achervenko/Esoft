@@ -78,7 +78,7 @@ export class WarehouseReservationsController {
   }
 
   @Post(':id/decrease')
-  @RequirePermission(RESERVATIONS_MANAGE)
+  @RequirePermission(WAREHOUSE_PERMISSIONS.RESERVATIONS_DECREASE)
   decrease(
     @Param('id') id: string,
     @Body() body: unknown,

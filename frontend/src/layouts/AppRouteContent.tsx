@@ -11,6 +11,7 @@ import {
   WarehouseStockPage,
   WarehouseReservationsPage,
   WarehouseReceiptsPage,
+  WarehouseIssueSheetsPage,
   WarehouseCatalogPage,
   PpePage,
   EquipmentCreatePage,
@@ -76,6 +77,7 @@ export function AppRouteContent({
       {appRoute.kind === "warehouse-reservations" ? (
         <WarehouseReservationsPage
           key={user?.id}
+          orderId={appRoute.orderId}
           userPermissions={user?.permissions ?? null}
           actorId={user?.id ?? null}
         />
@@ -85,6 +87,13 @@ export function AppRouteContent({
           key={user?.id}
           userPermissions={user?.permissions ?? null}
           actorId={user?.id ?? null}
+        />
+      ) : null}
+      {appRoute.kind === "warehouse-issue-sheets" ? (
+        <WarehouseIssueSheetsPage
+          key={user?.id}
+          sheetId={appRoute.sheetId}
+          userPermissions={user?.permissions ?? null}
         />
       ) : null}
       {appRoute.kind === "warehouse-receipts" ? (

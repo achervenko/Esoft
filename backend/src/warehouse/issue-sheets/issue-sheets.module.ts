@@ -22,6 +22,7 @@ import { WarehouseIssueSheetReturnService } from './issue-sheets-return.service'
 import { WarehouseIssueSheetCreditService } from './issue-sheets-credit.service';
 import { WarehouseStockModule } from '../stock/stock.module';
 import { WarehouseReservationsModule } from '../reservations/reservations.module';
+import { WarehouseNotificationsModule } from '../warehouse-notifications.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { WarehouseReservationsModule } from '../reservations/reservations.module
     IntegrationsModule,
     WarehouseStockModule,
     WarehouseReservationsModule,
+    WarehouseNotificationsModule,
   ],
   controllers: [
     WarehouseIssueSheetsController,

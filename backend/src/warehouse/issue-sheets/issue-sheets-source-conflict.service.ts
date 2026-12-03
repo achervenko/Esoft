@@ -1,4 +1,6 @@
 import { OneCIssueSheetDocumentService } from './one-c-issue-sheet-document.service';
+import { issueSheetConflictChanges } from './issue-sheets-conflict-changes';
+import { recoverLegacySourceMatches } from './issue-sheets-source-matches';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { parseWarehouseId } from '../catalog/catalog.validation';
@@ -31,6 +33,13 @@ export class WarehouseIssueSheetConflictService {
           'Пришла новая редакция. Откройте конфликт заново.',
         );
       assertConflictOwner(sheet, actor);
+      const rows = await tx.warehouseIssueSheetLine.findMany({
+        where: { issueSheetId: sheet.id },
+        include: { order: { select: { number: true } } },
+        orderBy: { rowNumber: 'asc' },
+      });
+      await recoverLegacySourceMatches(tx, sheet, conflict.sourceSystem, rows);
+      const changes = issueSheetConflictChanges(conflict.document, rows);
       const expiresAt = Date.now() + leaseDuration;
       await tx.warehouseIssueSheet.update({
         where: { id: sheet.id },
@@ -41,6 +50,7 @@ export class WarehouseIssueSheetConflictService {
         document: conflict.document,
         expiresAt,
         blockers: conflict.blockers ?? [],
+        changes,
       };
     });
   }

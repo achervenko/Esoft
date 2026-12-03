@@ -1,8 +1,12 @@
+import {
+  WarehouseDocumentActions,
+  WarehouseDocumentHeading,
+} from "../../shared/warehouse/WarehouseDocumentDetails";
 import { useReceiptPosition } from "./useReceiptPosition";
 import { AdminModal } from "../../shared/ui/AdminModal";
 import "../../shared/ui/PageActions.css";
 import { useState } from "react";
-import { CalendarDays, Info, Warehouse } from "lucide-react";
+import { CalendarDays, Warehouse } from "lucide-react";
 import { receiptsApi } from "../../shared/api/warehouse-receipts-api";
 import { hasPermission } from "../../shared/lib/permissions";
 import { formatCalendarDate } from "../../shared/lib/business-date";
@@ -50,26 +54,15 @@ export function ReceiptDetails({
   };
   return (
     <>
-      <div className="receipt-top-actions">
-        <button
-          className="page-back-button"
-          type="button"
-          disabled={placing}
-          onClick={onBack}
-        >
-          ← Назад
-        </button>
-        <button
-          type="button"
-          className="admin-icon-button"
-          aria-label="Информация о приходе"
-          title="Информация о приходе"
-          disabled={!r || placing}
-          onClick={() => setActionsOpen(true)}
-        >
-          <Info size={18} aria-hidden="true" />
-        </button>
-      </div>
+      <WarehouseDocumentActions
+        onBack={onBack}
+        disabled={placing}
+        info={{
+          label: "Информация о приходе",
+          disabled: !r || placing,
+          onClick: () => setActionsOpen(true),
+        }}
+      />
       <LoadingIndicator loading={query.loading && !r} />
       {query.error && (
         <Notice tone="error">
@@ -78,11 +71,9 @@ export function ReceiptDetails({
       )}
       {r && (
         <>
-          <header className="admin-page-header">
-            <div>
-              <h1>{r.documentNumber ?? `Приход №${r.id}`}</h1>
-            </div>
-          </header>
+          <WarehouseDocumentHeading
+            title={r.documentNumber ?? `Приход №${r.id}`}
+          />
           {r.conflict && (
             <Notice tone="error" className="receipt-conflict-notice">
               <div className="receipt-conflict-message">

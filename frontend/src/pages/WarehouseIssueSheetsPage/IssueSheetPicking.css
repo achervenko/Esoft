@@ -1,0 +1,73 @@
+.receipt-location-option > .issue-sheet-shelf-label {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.issue-sheet-shelf-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.receipt-location-option > .issue-sheet-allocation-quantity {
+  flex-shrink: 0;
+}
+
+.issue-sheet-collected {
+  display: grid;
+  gap: 10px;
+}
+
+.issue-sheet-allocation-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet-allocation-quantity {
+  white-space: nowrap;
+}
+
+.issue-sheet-allocation {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.issue-sheet-allocation[data-entering="true"] {
+  animation: issue-sheet-allocation-expand 220ms ease-out both;
+}
+
+.issue-sheet-allocation > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.issue-sheet-allocation .receipt-placement-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
+}
+
+.issue-sheet-allocation .admin-icon-button {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+@keyframes issue-sheet-allocation-expand {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-sheet-allocation[data-entering="true"] {
+    animation: none;
+  }
+}

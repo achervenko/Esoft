@@ -41,6 +41,11 @@ export function canAccessWorkspaceRoute(permissions: unknown, route: string) {
     (receiptMatch && BigInt(receiptMatch[1]) <= 9223372036854775807n)
   )
     return hasPermission(permissions, "warehouse.receipts.read");
+  if (
+    path === "#/warehouse/issue-sheets" ||
+    path.startsWith("#/warehouse/issue-sheets/")
+  )
+    return hasPermission(permissions, "warehouse.issue-sheets.manage");
   if (path === "#/warehouse/reservations")
     return hasPermission(permissions, "warehouse.reservations.read");
   if (path === "#/warehouse/stock")

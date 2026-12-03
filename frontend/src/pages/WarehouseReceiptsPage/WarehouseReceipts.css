@@ -1,15 +1,5 @@
-.warehouse-receipts-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 .warehouse-receipts-page > button {
   align-self: flex-start;
-}
-.receipt-hint {
-  display: block;
-  color: var(--color-text-muted, #697386);
-  margin-top: 4px;
 }
 .select-dropdown-menu button .receipt-conflict-adjustment-option {
   font-weight: 400;
@@ -23,29 +13,6 @@
   gap: 16px;
   min-width: 0;
 }
-.receipt-cancellation-confirmation {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.receipt-cancellation-confirmation > input {
-  appearance: auto;
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #111;
-}
-.receipt-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.receipt-table {
-  overflow-x: auto;
-}
 .receipt-table table {
   min-width: 650px;
 }
@@ -54,16 +21,4 @@
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
-}
-@media (max-width: 760px) {
-  .receipt-grid {
-    grid-template-columns: 1fr;
-  }
-  .receipt-table {
-    max-width: 100%;
-  }
-}
-
-.warehouse-receipts-page .admin-page-header h1 {
-  padding-inline-start: var(--optical-inset-page);
 }

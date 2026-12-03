@@ -131,6 +131,62 @@ export async function verifyOrderIssue(c) {
     restored: 0,
   });
 
+  const activeDocument = { ...document, id: randomUUID() };
+  const active = await importSheet(activeDocument);
+  const activeLine = await readLine(active);
+  await c.pick(active.id, activeLine.id, balance.storageLocationId, "1");
+  const remoteOrders = [randomUUID(), randomUUID()];
+  const revision = {
+    ...activeDocument,
+    lines: [
+      ...activeDocument.lines,
+      ...remoteOrders.map((orderId, index) => ({
+        ...document.lines[0],
+        rowNumber: index + 3,
+        quantity: "1",
+        orderId,
+      })),
+    ],
+  };
+  assert.equal((await importSheet(revision)).status, "IN_PROGRESS");
+  const activeLines = async () =>
+    (await c.sheetQueries.lines(active.id, {})).items;
+  assert.deepEqual(
+    (await activeLines()).map(({ orderId }) => orderId),
+    [first.id, null, null],
+  );
+  const createLate = async (externalId) => {
+    const order = await createOrder("late-active");
+    return c.prisma.customerOrder.update({
+      where: { id: order.id },
+      data: { externalId },
+    });
+  };
+  const lateInImport = await createLate(remoteOrders[0]);
+  assert.equal((await importSheet(revision)).status, "IN_PROGRESS");
+  const lateOnDemand = await createLate(remoteOrders[1]);
+  assert.deepEqual(await c.sheets.restoreOrders(active.id, c.keeper.id), {
+    restored: 1,
+  });
+  const [picked, importedOrder, restoredOrder] = await activeLines();
+  assert.equal(picked.id, activeLine.id);
+  assert.equal(picked.pickedQuantity, "1");
+  assert.equal(importedOrder.orderId, lateInImport.id);
+  assert.equal(restoredOrder.orderId, lateOnDemand.id);
+  assert.deepEqual(await c.sheets.restoreOrders(active.id, c.keeper.id), {
+    restored: 0,
+  });
+  await c.returns.returnToShelf(
+    active.id,
+    picked.id,
+    {
+      toLocationId: String(balance.storageLocationId),
+      allocations: [{ allocationId: picked.allocations[0].id, quantity: "1" }],
+      requestKey: randomUUID(),
+    },
+    c.keeper.id,
+  );
+
   const imported = await importFromSimulator(c, source.code, document);
   assert.equal(
     (await c.sheetImport.importDocument(document, source.code, c.keeper.id)).id,
@@ -239,6 +295,85 @@ export async function verifyOrderIssue(c) {
   assert.equal(pickedLine.pickedQuantity, "6");
   assert.deepEqual(pickedLine.allocations, beforeRevision.allocations);
   assert.equal(pickedLine.remainingQuantity, "9");
+  const safeDecrease = {
+    ...document,
+    lines: [
+      { ...document.lines[0], rowNumber: 1, quantity: "1" },
+      { ...document.lines[0], quantity: "6" },
+    ],
+  };
+  assert.match(
+    (await importSheet(safeDecrease)).sourceWarning,
+    /позиции или количества/,
+  );
+  const withoutUnpicked = {
+    ...safeDecrease,
+    lines: safeDecrease.lines.slice(1),
+  };
+  assert.match(
+    (await importSheet(withoutUnpicked)).sourceWarning,
+    /позиции или количества/,
+  );
+  const assertPickUnchanged = async () => {
+    const [current] = (await c.sheetQueries.lines(imported.id, {})).items;
+    assert.equal(current.id, line.id);
+    assert.equal(current.pickedQuantity, "6");
+    assert.deepEqual(current.allocations, beforeRevision.allocations);
+  };
+  await assertPickUnchanged();
+  const otherWarehouse = await c.prisma.warehouse.create({
+    data: { name: `Revision test ${randomUUID()}` },
+  });
+  const otherWarehouseExternalId = randomUUID();
+  await c.prisma.warehouseExternalWarehouse.create({
+    data: {
+      sourceSystem: source.code,
+      externalId: otherWarehouseExternalId,
+      warehouseId: otherWarehouse.id,
+      confirmedBy: c.admin.id,
+    },
+  });
+  for (const change of [
+    { unit: "кг" },
+    { orderId: second.externalId },
+    { warehouseId: otherWarehouseExternalId },
+  ]) {
+    await assert.rejects(
+      importSheet({
+        ...withoutUnpicked,
+        lines: [{ ...withoutUnpicked.lines[0], ...change }],
+      }),
+      code("WAREHOUSE_ISSUE_SHEET_SOURCE_CONFLICT"),
+    );
+    await assertPickUnchanged();
+    assert.equal((await importSheet(withoutUnpicked)).hasSourceConflict, false);
+  }
+
+  const differentItem = randomUUID();
+  const differentStock = await c.fixture();
+  await c.prisma.warehouseItemExternalLink.create({
+    data: {
+      sourceSystem: source.code,
+      externalId: differentItem,
+      itemId: differentStock.item.id,
+      confirmedBy: c.admin.id,
+      sourceArticle: differentStock.item.article,
+      sourceName: differentStock.item.name,
+    },
+  });
+  for (const [product, order, warning] of [
+    [itemId, first.externalId, true],
+    [differentItem, first.externalId, false],
+    [itemId, second.externalId, false],
+  ]) {
+    const next = await importSheet({
+      ...document,
+      id: randomUUID(),
+      lines: [{ ...document.lines[0], itemId: product, orderId: order }],
+    });
+    assert.equal(Boolean(next.sourceWarning), warning);
+  }
+  await assertPickUnchanged();
   const decreased = {
     ...document,
     lines: [{ ...document.lines[0], quantity: "5" }],

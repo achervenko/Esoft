@@ -156,6 +156,8 @@ CREATE TRIGGER warehouse_assembly_location_guard
   FOR EACH ROW EXECUTE FUNCTION guard_warehouse_assembly_location();
 
 ALTER TABLE warehouse_issue_sheet_lines ADD COLUMN source_assembly JSONB;
+ALTER TABLE warehouse_issue_sheet_lines ADD COLUMN external_item_id UUID;
+ALTER TABLE warehouse_issue_sheet_lines ADD COLUMN manual_item_match BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE warehouse_issue_sheet_source_snapshots (
   id BIGSERIAL PRIMARY KEY,

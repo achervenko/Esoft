@@ -62,6 +62,7 @@ export const ROLE_PERMISSIONS = {
     'warehouse.adjustments.manage',
     'warehouse.reservations.read',
     'warehouse.reservations.manage',
+    'warehouse.reservations.decrease',
     'warehouse.reservations.coverage.manage',
     'warehouse.issues.manage',
     'warehouse.issue-sheets.manage',
@@ -95,6 +96,7 @@ export const ROLE_PERMISSIONS = {
   storekeeper: [
     ...personalPermissions,
     'warehouse.reservations.read',
+    'warehouse.reservations.decrease',
     'warehouse.transfers.read',
     'warehouse.transfers.manage',
     'warehouse.receipts.read',

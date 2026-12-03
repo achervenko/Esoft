@@ -19,7 +19,8 @@ export async function verifyIssueSheetsExecution(context) {
   } = context;
   const sheet = await create("100%_Лист");
   const line = await add(sheet);
-  await service.markReady(sheet.id, actor.id);
+  assert.equal((await queries.findOne(sheet.id)).status, "DRAFT");
+  await service.addLine(sheet.id, { rowNumber: 2, quantity: "1" }, actor.id);
   await seedHistoricalIssue(line, "8");
   await pick(sheet, line, "7");
   assert.equal((await queries.findOne(sheet.id)).status, "IN_PROGRESS");
@@ -27,7 +28,16 @@ export async function verifyIssueSheetsExecution(context) {
     service.updateLine(sheet.id, line.id, { quantity: "21" }, actor.id),
     code("WAREHOUSE_ISSUE_SHEET_LINE_STARTED"),
   );
+  const listProgress = async () => {
+    const { items } = await queries.list({
+      warehouseId: String(location.warehouseId),
+    });
+    const row = items.find(({ id }) => id === sheet.id);
+    return [row.collectedQuantity, row.totalQuantity];
+  };
+  assert.deepEqual(await listProgress(), ["15", "21"]);
   const shortage = await service.finalize(sheet.id, actor.id);
+  assert.deepEqual(await listProgress(), ["15", "21"]);
   assert.equal(shortage.status, "PROCESSED_WITH_SHORTAGE");
   assert.equal(shortage.processedByUserId, actor.id);
   const collected = await issueQueries.list({ issueSheetId: sheet.id });

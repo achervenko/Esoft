@@ -17,7 +17,8 @@ type AppRouteBase =
   | { kind: "dictionaries" }
   | { kind: "warehouse-catalog" }
   | { kind: "warehouse-stock" }
-  | { kind: "warehouse-reservations" }
+  | { kind: "warehouse-reservations"; orderId?: string }
+  | { kind: "warehouse-issue-sheets"; sheetId?: string }
   | {
       kind: "warehouse-receipts";
       receiptId?: string;
@@ -82,13 +83,25 @@ export function resolveAppRoute(route: string): AppRoute {
     getHashRouteParam(route, "returnTo") === "#/dashboard"
       ? { returnTo: "#/dashboard" as const }
       : {};
-  if (receiptPath === "#/warehouse/reservations")
-    return { kind: "warehouse-reservations" };
+  if (receiptPath === "#/warehouse/reservations") {
+    const orderId = getHashRouteParam(route, "orderId");
+    return orderId &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)
+      ? { kind: "warehouse-reservations", orderId }
+      : { kind: "warehouse-reservations" };
+  }
   if (receiptPath === "#/orders") return { kind: "orders" };
   const orderMatch = receiptPath.match(
     /^#\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
   );
   if (orderMatch) return { kind: "orders", orderId: orderMatch[1], ...back };
+  if (receiptPath === "#/warehouse/issue-sheets")
+    return { kind: "warehouse-issue-sheets" };
+  const sheetMatch = receiptPath.match(
+    /^#\/warehouse\/issue-sheets\/([1-9]\d{0,18})$/,
+  );
+  if (sheetMatch && BigInt(sheetMatch[1]) <= 9223372036854775807n)
+    return { kind: "warehouse-issue-sheets", sheetId: sheetMatch[1] };
   if (receiptPath === "#/warehouse/receipts")
     return { kind: "warehouse-receipts" };
   if (receiptPath === "#/warehouse/receipts/new")

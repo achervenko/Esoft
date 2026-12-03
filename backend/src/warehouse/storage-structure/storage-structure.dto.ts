@@ -15,6 +15,7 @@ export function warehouseDto(row: WarehouseSummary) {
   };
 }
 export const locationWithWarehouseSelect = {
+  purpose: true,
   id: true,
   name: true,
   isActive: true,
@@ -30,6 +31,7 @@ export function locationWithWarehouseDto(row: LocationWithWarehouse) {
     name: row.name,
     isActive: row.isActive,
     warehouseId: String(row.warehouseId),
+    purpose: row.purpose,
     warehouse: warehouseDto(row.warehouse),
   };
 }

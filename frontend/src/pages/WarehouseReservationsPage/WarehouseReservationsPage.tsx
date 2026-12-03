@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { setHashRoute } from "../../lib/hash-router";
 import { hasPermission } from "../../shared/lib/permissions";
 import { AdminModal } from "../../shared/ui/AdminModal";
 import { Notice } from "../../shared/ui/Notice";
@@ -17,9 +18,11 @@ import "./WarehouseReservationsPage.css";
 export function WarehouseReservationsPage({
   userPermissions,
   actorId,
+  orderId,
 }: {
   userPermissions: readonly string[] | null;
   actorId?: string | null;
+  orderId?: string;
 }) {
   const enabled = hasPermission(userPermissions, "warehouse.reservations.read");
   const page = useReservationOrders(enabled);
@@ -127,13 +130,21 @@ export function WarehouseReservationsPage({
         )}
         <ListLoadMore list={list} />
       </section>
-      {selectedOrder && (
+      {(orderId || selectedOrder) && (
         <ReservationOrderModal
-          key={selectedOrder.order.id}
+          key={orderId ?? selectedOrder?.order.id}
           permissions={userPermissions}
           onChanged={page.refresh}
-          order={selectedOrder.order}
-          onClose={() => setSelectedOrder(null)}
+          order={
+            selectedOrder?.order.id === orderId || !orderId
+              ? selectedOrder?.order
+              : undefined
+          }
+          orderId={orderId ?? selectedOrder!.order.id}
+          onClose={() => {
+            setSelectedOrder(null);
+            if (orderId) setHashRoute("#/warehouse/reservations");
+          }}
         />
       )}
       {canCreate && createOpen && (

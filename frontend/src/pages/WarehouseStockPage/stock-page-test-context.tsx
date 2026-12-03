@@ -82,7 +82,7 @@ export const distribution: StockDistribution = {
   locations: [
     {
       balanceId: "10",
-      location,
+      location: { ...location, purpose: "STANDARD" },
       quantity: "10.001",
       reservedQuantity: "0",
       freeQuantity: "10.001",
@@ -90,7 +90,7 @@ export const distribution: StockDistribution = {
     },
     {
       balanceId: "11",
-      location: secondLocation,
+      location: { ...secondLocation, purpose: "STANDARD" },
       quantity: "7",
       reservedQuantity: "0",
       freeQuantity: "7",

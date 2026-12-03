@@ -3,6 +3,8 @@ import { sheetDto } from './issue-sheets.model';
 import type { WarehouseIssueSheetTransactions } from './issue-sheets-transaction.service';
 import type { OneCIssueSheetMappingService } from './one-c-issue-sheet-mapping.service';
 import type { parseOneCIssueSheetDocument } from './one-c-issue-sheets';
+import { recoverLegacySourceMatches } from './issue-sheets-source-matches';
+import { writeStartedRevision } from './issue-sheets-revision-plan';
 
 export async function writeImportedDocument(
   tx: Prisma.TransactionClient,
@@ -30,6 +32,14 @@ export async function writeImportedDocument(
           })
         ).map(({ rowNumber }) => rowNumber)
       : [];
+  const current =
+    previous && !needsComponents
+      ? await tx.warehouseIssueSheetLine.findMany({
+          where: { issueSheetId: previous.id },
+        })
+      : [];
+  if (previous && current.length)
+    await recoverLegacySourceMatches(tx, previous, sourceSystem, current);
   const rows = await mapping.resolveLines(
     tx,
     sourceSystem,
@@ -38,6 +48,7 @@ export async function writeImportedDocument(
       ? document.lines.filter((line) => line.assembly)
       : document.lines,
     existingRowNumbers,
+    current,
   );
   const work = rows.flatMap(({ row, components }) =>
     components.length ? components : [row],
@@ -85,37 +96,37 @@ export async function writeImportedDocument(
               createdByUserId: actor,
             },
           });
-  if (!needsComponents) {
-    await tx.warehouseIssueSheetLine.deleteMany({
-      where: { issueSheetId: sheet.id, kitLineId: { not: null } },
-    });
-    await tx.warehouseIssueSheetLine.deleteMany({
-      where: {
-        issueSheetId: sheet.id,
-        rowNumber: { notIn: rows.map(({ row }) => row.rowNumber) },
-      },
-    });
-  }
-  for (const { row, components } of rows) {
-    const saved = await tx.warehouseIssueSheetLine.upsert({
-      where: {
-        issueSheetId_rowNumber: {
-          issueSheetId: sheet.id,
-          rowNumber: row.rowNumber,
+  if (previous && !needsComponents) {
+    const byId = new Map(current.map((line) => [line.id, line]));
+    const retained = new Map(
+      rows.flatMap(({ previousRows }) =>
+        [...previousRows].map(
+          ([number, id]) => [number, byId.get(id)!] as const,
+        ),
+      ),
+    );
+    await writeStartedRevision(tx, sheet.id, current, rows, retained);
+  } else
+    for (const { row, components } of rows) {
+      const saved = await tx.warehouseIssueSheetLine.upsert({
+        where: {
+          issueSheetId_rowNumber: {
+            issueSheetId: sheet.id,
+            rowNumber: row.rowNumber,
+          },
         },
-      },
-      create: { ...row, issueSheetId: sheet.id },
-      update: needsComponents ? {} : row,
-    });
-    if (components.length)
-      await tx.warehouseIssueSheetLine.createMany({
-        data: components.map((component) => ({
-          ...component,
-          issueSheetId: sheet.id,
-          kitLineId: saved.id,
-        })),
+        create: { ...row, issueSheetId: sheet.id },
+        update: needsComponents ? {} : row,
       });
-  }
+      if (components.length)
+        await tx.warehouseIssueSheetLine.createMany({
+          data: components.map((component) => ({
+            ...component,
+            issueSheetId: sheet.id,
+            kitLineId: saved.id,
+          })),
+        });
+    }
   const result = sheetDto(sheet);
   await transactions.writeAudit(
     tx,

@@ -1,4 +1,7 @@
-import { assertSourceConflictWorkAccess } from './issue-sheets-source-conflict';
+import {
+  assertSourceConflictWorkAccess,
+  readSourceConflict,
+} from './issue-sheets-source-conflict';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { WarehouseReservationManager } from '../reservations/reservation-manager.service';
@@ -40,6 +43,7 @@ export class WarehouseIssueSheetReturnService {
       'toLocationId',
       'allocations',
       'requestKey',
+      'revision',
     ]);
     const to = stockId(body.toLocationId, 'toLocationId');
     const requested = parseSheetAllocations(body.allocations, 'RETURN');
@@ -54,9 +58,19 @@ export class WarehouseIssueSheetReturnService {
         lineValue,
         String(to),
         requested.map(({ id, quantity }) => [String(id), quantity.toString()]),
+        ...(body.revision === undefined ? [] : [body.revision]),
       ],
       async (tx) => {
         const sheet = await lockIssueSheet(tx, sheetId);
+        if (
+          body.revision !== undefined &&
+          (typeof body.revision !== 'string' ||
+            readSourceConflict(sheet)?.revision !== body.revision)
+        )
+          sheetConflict(
+            'WAREHOUSE_ISSUE_SHEET_REVISION_CHANGED',
+            'Пришла новая редакция. Откройте конфликт заново.',
+          );
         assertSourceConflictWorkAccess(sheet, actor);
         if (sheet.status !== 'IN_PROGRESS')
           sheetConflict(

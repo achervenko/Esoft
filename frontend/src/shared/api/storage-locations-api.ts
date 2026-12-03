@@ -6,8 +6,12 @@ export type StorageLocation = {
   warehouse: Warehouse;
   name: string;
   isActive: boolean;
+  purpose?: "STANDARD" | "ASSEMBLY";
 };
-export type StorageLocationInput = Omit<StorageLocation, "id" | "warehouse">;
+export type StorageLocationInput = Omit<
+  StorageLocation,
+  "id" | "warehouse" | "purpose"
+>;
 export type StorageLocationList = {
   items: StorageLocation[];
   total: number;

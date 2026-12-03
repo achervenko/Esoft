@@ -5,7 +5,7 @@ type Result = {
   outcome: 'SUCCESS' | 'FAILED' | 'PARTIAL_FAILURE';
   documents: {
     id: string;
-    outcome: 'PROCESSED' | 'FAILED' | 'SUPERSEDED';
+    outcome: 'PROCESSED' | 'FAILED' | 'SUPERSEDED' | 'SKIPPED';
     code?: string;
   }[];
 };
@@ -95,17 +95,19 @@ export async function importScheduledDocumentWindow(
       )
         throw error;
       await read(first, new Date(middle));
-      if (outcome === 'SUCCESS') await read(new Date(middle), last);
+      await read(new Date(middle), last);
       return;
     }
     for (const document of result.documents)
       documents.set(document.id, document);
     if (result.outcome !== 'SUCCESS') {
-      outcome = [...documents.values()].some(
-        (document) => document.outcome === 'PROCESSED',
-      )
-        ? 'PARTIAL_FAILURE'
-        : result.outcome;
+      outcome =
+        outcome === 'PARTIAL_FAILURE' ||
+        [...documents.values()].some(
+          (document) => document.outcome === 'PROCESSED',
+        )
+          ? 'PARTIAL_FAILURE'
+          : result.outcome;
       errorCode =
         result.documents.find((document) => document.code)?.code ??
         'ONE_C_INVOICE_PERIOD_UNCONFIRMED';
@@ -115,19 +117,29 @@ export async function importScheduledDocumentWindow(
   try {
     await read(from, to);
   } catch (error) {
-    if (!documents.size || !(error instanceof IntegrationFailure)) throw error;
+    if (
+      signal.aborted ||
+      !documents.size ||
+      !(error instanceof IntegrationFailure)
+    )
+      throw error;
     outcome = 'PARTIAL_FAILURE';
     errorCode = error.code;
   }
   const summary = [...documents.values()];
+  const processed = summary.filter(
+    (document) => document.outcome === 'PROCESSED',
+  ).length;
   return {
-    outcome,
+    outcome:
+      outcome !== 'SUCCESS' && processed > 0 ? 'PARTIAL_FAILURE' : outcome,
     errorCode,
     received: summary.length,
-    processed: summary.filter((document) => document.outcome === 'PROCESSED')
-      .length,
-    skipped: summary.filter((document) => document.outcome === 'SUPERSEDED')
-      .length,
+    processed,
+    skipped: summary.filter(
+      (document) =>
+        document.outcome === 'SUPERSEDED' || document.outcome === 'SKIPPED',
+    ).length,
     errors: summary.filter((document) => document.outcome === 'FAILED').length,
   };
 }

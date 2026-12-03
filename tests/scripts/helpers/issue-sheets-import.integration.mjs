@@ -62,7 +62,7 @@ export async function importKit(c, sourceCode, row, { run }, { useDocuments }) {
     lines: [{ ...kit.lines[0], warehouse_id: randomUUID() }],
   };
   useDocuments([kit, canceled, malformed, noWarehouse]);
-  assert.deepEqual(summary(await run()), ["PARTIAL_FAILURE", 4, 2, 0, 2]);
+  assert.deepEqual(summary(await run()), ["PARTIAL_FAILURE", 4, 2, 1, 1]);
   const revisions = () =>
     archive.findMany({
       where: { externalId: kit.id, sourceSystem: sourceCode },
@@ -90,7 +90,7 @@ export async function verifyArchivedErrors({
   for (const [entry, errorCode] of [
     [canceled, null],
     [malformed, "ONE_C_ISSUE_SHEETS_RESPONSE_INVALID"],
-    [noWarehouse, "WAREHOUSE_ISSUE_SHEET_SOURCE_WAREHOUSE"],
+    [noWarehouse, "WAREHOUSE_ISSUE_SHEET_WAREHOUSE_UNMAPPED"],
   ]) {
     const saved = await archive.findFirstOrThrow({
       where: { externalId: entry.id },
@@ -111,7 +111,7 @@ export async function verifyKitConflict(
     lines: [
       {
         ...kit.lines[0],
-        assembly: { ...assembly, components: assembly.components.slice(1) },
+        assembly: { ...assembly, components: assembly.components.slice(0, 2) },
       },
     ],
   };
@@ -135,6 +135,14 @@ export async function verifyKitConflict(
   }
   assert.equal((await c.sheetQueries.findOne(sheetId)).status, "IN_PROGRESS");
   const first = await c.conflicts.open(sheetId, c.keeper.id);
+  assert.ok(
+    first.changes.some(
+      ({ before, after }) =>
+        before?.kit === kitLine.sourceName &&
+        before.quantity === "2" &&
+        after === null,
+    ),
+  );
   await assert.rejects(
     c.conflicts.open(sheetId, c.admin.id),
     code("WAREHOUSE_ISSUE_SHEET_CONFLICT_BUSY"),
@@ -292,14 +300,25 @@ export async function verifyQuietSourceChanges(
     ),
     (error) => error.response?.code === "WAREHOUSE_ISSUE_SHEET_RETURN_REQUIRED",
   );
+  const returnInput = {
+    toLocationId: String(balance.storageLocationId),
+    requestKey: randomUUID(),
+    allocations: [{ allocationId: picked.allocationIds[0], quantity: "1" }],
+  };
+  await assert.rejects(
+    c.returns.returnToShelf(
+      sheetId,
+      line.id,
+      { ...returnInput, revision: "obsolete" },
+      c.keeper.id,
+    ),
+    (error) =>
+      error.response?.code === "WAREHOUSE_ISSUE_SHEET_REVISION_CHANGED",
+  );
   await c.returns.returnToShelf(
     sheetId,
     line.id,
-    {
-      toLocationId: String(balance.storageLocationId),
-      requestKey: randomUUID(),
-      allocations: [{ allocationId: picked.allocationIds[0], quantity: "1" }],
-    },
+    { ...returnInput, revision: conflict.revision },
     c.keeper.id,
   );
   await c.conflicts.resolve(
@@ -352,6 +371,30 @@ export async function verifyQuietSourceChanges(
     (error) =>
       error.response?.code === "WAREHOUSE_ISSUE_SHEET_CANCEL_AFTER_ISSUE",
   );
+  assert.equal((await lookup()).status, finalized.status);
+  assert.deepEqual(await c.queries.list({ issueSheetId: sheetId }), issued);
+  const updatedAfterIssue = {
+    ...document,
+    number: document.number + "-issued",
+  };
+  await apply(updatedAfterIssue);
+  const canceledAfterIssue = { ...document, status: "CANCELED", lines: [] };
+  await apply(canceledAfterIssue);
+  await apply(updatedAfterIssue);
+  const notifications = await c.prisma.notification.findMany({
+    where: {
+      type: "warehouse.issue-sheet.changed-after-issue",
+      targetPath: `#/warehouse/issue-sheets/${sheetId}`,
+    },
+    include: { recipients: true },
+  });
+  assert.equal(notifications.length, 2);
+  assert.ok(
+    notifications.every((notice) =>
+      notice.recipients.some(({ userId }) => userId === c.keeper.id),
+    ),
+  );
+  assert.equal((await lookup()).name, finalized.name);
   assert.equal((await lookup()).status, finalized.status);
   assert.deepEqual(await c.queries.list({ issueSheetId: sheetId }), issued);
 }

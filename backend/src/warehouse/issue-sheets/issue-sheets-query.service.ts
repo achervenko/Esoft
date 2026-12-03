@@ -1,4 +1,7 @@
-import { assertConflictOwner } from './issue-sheets-source-conflict';
+import {
+  assertConflictOwner,
+  readSourceConflict,
+} from './issue-sheets-source-conflict';
 import { Injectable } from '@nestjs/common';
 import { Prisma, type WarehouseIssueSheetLine } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -40,7 +43,10 @@ export class WarehouseIssueSheetsQueryService {
   async findOne(value: string, actor?: string) {
     const sheet = await findSheet(this.prisma, parseWarehouseId(value));
     if (actor) assertConflictOwner(sheet, actor);
-    return sheetDto(sheet);
+    return {
+      ...sheetDto(sheet),
+      conflictRevision: readSourceConflict(sheet)?.revision ?? null,
+    };
   }
   async list(value: unknown) {
     const q = parseSheetFilters(value);
@@ -117,9 +123,38 @@ export class WarehouseIssueSheetsQueryService {
         const sheets = await tx.warehouseIssueSheet.findMany({
           where: { id: { in: ids.map((r) => r.id) } },
         });
+        const progress = ids.length
+          ? await tx.$queryRaw<
+              {
+                issue_sheet_id: bigint;
+                collected_quantity: Prisma.Decimal;
+                total_quantity: Prisma.Decimal;
+              }[]
+            >(Prisma.sql`
+          SELECT p.issue_sheet_id,
+                 SUM(p.issued + COALESCE(a.picked, 0)) AS collected_quantity,
+                 SUM(p.quantity) AS total_quantity
+          FROM (${lineProgressSql}) p
+          LEFT JOIN LATERAL (
+            SELECT SUM(quantity) AS picked FROM warehouse_issue_sheet_allocations
+            WHERE line_id = p.id
+          ) a ON TRUE
+          WHERE p.issue_sheet_id IN (${Prisma.join(ids.map(({ id }) => id))})
+            AND p.source_assembly IS NULL
+          GROUP BY p.issue_sheet_id
+        `)
+          : [];
         const byId = new Map(sheets.map((s) => [s.id, s]));
+        const bySheet = new Map(
+          progress.map((row) => [row.issue_sheet_id, row]),
+        );
         return {
-          items: ids.map((r) => sheetDto(byId.get(r.id)!)),
+          items: ids.map(({ id }) => ({
+            ...sheetDto(byId.get(id)!),
+            collectedQuantity:
+              bySheet.get(id)?.collected_quantity.toString() ?? '0',
+            totalQuantity: bySheet.get(id)?.total_quantity.toString() ?? '0',
+          })),
           total: Number(count[0].total),
           page: q.page,
           limit: q.limit,
@@ -174,6 +209,7 @@ export class WarehouseIssueSheetsQueryService {
           ),
         ]);
         const lines = await tx.warehouseIssueSheetLine.findMany({
+          include: { order: { select: { number: true } } },
           where: { id: { in: rows.map((r) => r.id) } },
         });
         const byId = new Map<bigint, WarehouseIssueSheetLine>(
@@ -185,6 +221,7 @@ export class WarehouseIssueSheetsQueryService {
             id: true,
             lineId: true,
             fromLocationId: true,
+            fromLocation: { select: { name: true } },
             reservationId: true,
             quantity: true,
           },
@@ -208,6 +245,7 @@ export class WarehouseIssueSheetsQueryService {
               allocations: picked.map((row) => ({
                 id: String(row.id),
                 fromLocationId: String(row.fromLocationId),
+                fromLocationName: row.fromLocation.name,
                 reservationId: row.reservationId,
                 quantity: row.quantity.toString(),
               })),

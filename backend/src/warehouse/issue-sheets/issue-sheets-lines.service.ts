@@ -35,12 +35,14 @@ export class WarehouseIssueSheetLinesService {
     sheet: { id: bigint; status: string },
     actor: string,
   ) {
-    if (sheet.status !== 'DRAFT' && sheet.status !== 'READY') return 0;
+    if (!['DRAFT', 'READY', 'IN_PROGRESS'].includes(sheet.status)) return 0;
     const rows = await tx.warehouseIssueSheetLine.findMany({
       where: {
         issueSheetId: sheet.id,
         externalOrderId: { not: null },
         orderId: null,
+        assemblyAllocations: { none: {} },
+        issues: { none: {} },
       },
       select: { id: true, externalOrderId: true },
       orderBy: { rowNumber: 'asc' },
@@ -228,7 +230,13 @@ export class WarehouseIssueSheetLinesService {
       await this.validateReferences(tx, next, sheet.warehouseId);
       const updated = await tx.warehouseIssueSheetLine.update({
         where: { id: lineId },
-        data: { ...patch, unitSnapshot: next.unitSnapshot },
+        data: {
+          ...patch,
+          unitSnapshot: next.unitSnapshot,
+          ...(sheet.externalId && patch.itemId !== undefined
+            ? { manualItemMatch: patch.itemId !== null }
+            : {}),
+        },
       });
       await this.invalidateReady(tx, sheet);
       await this.transactions.writeAudit(

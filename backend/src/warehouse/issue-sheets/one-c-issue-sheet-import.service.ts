@@ -12,7 +12,7 @@ import { IntegrationFailure } from '../../integrations/integration-errors';
 type DocumentResult = {
   externalId: string;
   number: string;
-  outcome: 'SUCCESS' | 'FAILED';
+  outcome: 'SUCCESS' | 'FAILED' | 'SKIPPED';
   errorCode: string | null;
 };
 type PeriodCounts = {
@@ -97,11 +97,14 @@ export class OneCIssueSheetImportService {
           typeof response === 'object' &&
           'recorded' in response &&
           response.recorded === true;
+        const skipped =
+          errorCode === 'WAREHOUSE_ISSUE_SHEET_WAREHOUSE_UNMAPPED';
         if (recorded) counts.processed++;
+        else if (skipped) counts.skipped++;
         else counts.errors++;
         results.push({
           ...identity,
-          outcome: recorded ? 'SUCCESS' : 'FAILED',
+          outcome: recorded ? 'SUCCESS' : skipped ? 'SKIPPED' : 'FAILED',
           errorCode,
         });
       }
@@ -125,7 +128,10 @@ export class OneCIssueSheetImportService {
       ...counts,
       documents: results,
       outcome,
-      errorCode: results.find((result) => result.errorCode)?.errorCode ?? null,
+      errorCode:
+        results.find(
+          (result) => result.outcome !== 'SKIPPED' && result.errorCode,
+        )?.errorCode ?? null,
     };
   }
 

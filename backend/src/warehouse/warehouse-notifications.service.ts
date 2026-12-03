@@ -21,6 +21,40 @@ export class WarehouseNotificationsService {
       .map(({ id }) => id);
   }
 
+  async issueSheetChangedAfterIssue(
+    tx: Prisma.TransactionClient,
+    sheet: { id: bigint; name: string },
+    revision: string,
+    canceled: boolean,
+  ) {
+    const type = 'warehouse.issue-sheet.changed-after-issue';
+    const eventKey = `${type}:${sheet.id}:${revision}`;
+    if (
+      await tx.notification.findUnique({
+        where: { eventKey },
+        select: { id: true },
+      })
+    )
+      return;
+    const recipientIds = await this.recipients(
+      tx,
+      'warehouse.issue-sheets.manage',
+    );
+    if (!recipientIds.length) return;
+    await this.notifications.create(
+      {
+        eventKey,
+        type,
+        title: '1С обновила лист после выдачи',
+        body: `1С ${canceled ? 'отменила' : 'изменила'} лист сборки №${sheet.name} после выдачи. В ESoft сохранены лист и фактическая выдача.`,
+        targetPath: `#/warehouse/issue-sheets/${sheet.id}`,
+        occurredAt: new Date(),
+        recipientIds,
+      },
+      tx,
+    );
+  }
+
   async receipt(tx: Prisma.TransactionClient, id: bigint, initial = false) {
     const receipt = await tx.warehouseReceipt.findUniqueOrThrow({
       where: { id },
@@ -90,25 +124,31 @@ export class WarehouseNotificationsService {
       where: { id, status: CLOSED_ORDER_STATUS },
       select: { number: true },
     });
-    const reserve =
+    const pending =
       order &&
       (await tx.warehouseReservation.findFirst({
         where: { orderId: id, quantity: { gt: 0 } },
         select: { id: true },
       }));
+    const targetPath = `#/warehouse/reservations?orderId=${id}`;
+    const actionKey = `warehouse.order.reserved:${id}`;
+    await tx.notification.updateMany({
+      where: { actionKey, resolvedAt: null, targetPath: `#/orders/${id}` },
+      data: { resolvedAt: new Date() },
+    });
     await this.notifications.setAction(
       tx,
-      `warehouse.order.reserved:${id}`,
-      reserve
+      actionKey,
+      pending
         ? {
             type: 'warehouse.order.reserved',
-            title: 'Заказ закрыт, товар остался в резерве',
-            body: `По заказу №${order?.number ?? id} остался резерв.`,
-            targetPath: `#/orders/${id}`,
+            title: 'По закрытому заказу осталась потребность',
+            body: `Заказ №${order?.number ?? id} закрыт. Проверьте закреплённый товар и необеспеченную потребность.`,
+            targetPath,
             occurredAt: new Date(),
             recipientIds: await this.recipients(
               tx,
-              'warehouse.reservations.manage',
+              'warehouse.reservations.decrease',
             ),
           }
         : null,

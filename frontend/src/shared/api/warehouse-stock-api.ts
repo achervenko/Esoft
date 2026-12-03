@@ -36,7 +36,7 @@ export type StockDistribution = StockReservationQuantities & {
       quantity: string;
     }[];
     balanceId: string;
-    location: StorageLocation;
+    location: StorageLocation & { purpose: "STANDARD" | "ASSEMBLY" };
     quantity: string;
   })[];
 };

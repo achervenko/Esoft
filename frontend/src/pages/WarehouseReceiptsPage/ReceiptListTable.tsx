@@ -1,16 +1,13 @@
 import { ChevronRight, TriangleAlert } from "lucide-react";
-import { useMediaQuery } from "../../shared/lib/useMediaQuery";
-import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { ReceiptSummary } from "../../shared/api/warehouse-receipts-api";
-import { ReceiptListCards } from "./ReceiptListCards";
-import { DataTable, type DataTableColumn } from "../../shared/ui/DataTable";
+import { WarehouseDocumentCards } from "../../shared/warehouse/WarehouseDocumentCards";
 import {
-  formatBusinessDateTime,
-  getBusinessDateString,
-  getBusinessTodayDateString,
-} from "../../shared/lib/business-date";
-import { formatStockQuantity } from "../../shared/lib/warehouse-quantity";
-import { receiptQuantityPercent } from "./receipt-utils";
+  WarehouseDocumentLayout,
+  WarehouseReceivedTime,
+} from "../../shared/warehouse/WarehouseDocumentLayout";
+import { DataTable, type DataTableColumn } from "../../shared/ui/DataTable";
+import { getBusinessTodayDateString } from "../../shared/lib/business-date";
+import { WarehouseDocumentProgress } from "../../shared/warehouse/WarehouseDocumentProgress";
 
 export type ReceiptListSort = {
   key:
@@ -34,31 +31,6 @@ export function ReceiptListTable({
   onOpen: (id: string) => void;
 }) {
   const today = getBusinessTodayDateString();
-  const container = useRef<HTMLDivElement>(null);
-  const [narrowContainer, setMobile] = useState(false);
-  const mobileViewport = useMediaQuery("(max-width: 760px)");
-  const mobile = mobileViewport || narrowContainer;
-  useLayoutEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    const measure = () => {
-      const width = element.getBoundingClientRect().width;
-      const minimum =
-        Number.parseFloat(
-          getComputedStyle(element).getPropertyValue(
-            "--receipt-table-min-width",
-          ),
-        ) || 650;
-      if (width > 0) setMobile(width < minimum);
-    };
-    measure();
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(measure);
-    observer?.observe(element);
-    return () => observer?.disconnect();
-  }, []);
   const rowClassName = (row: ReceiptSummary) =>
     row.conflict
       ? "receipt-conflict-row"
@@ -129,37 +101,14 @@ export function ReceiptListTable({
       label: "Размещено",
       className: "receipt-progress-cell",
       isSortable: false,
-      render: (row) => {
-        const percent = receiptQuantityPercent(
-          row.placedQuantity,
-          row.totalQuantity,
-        );
-        return (
-          <div
-            className={`receipt-progress receipt-progress-${row.status.toLowerCase()}`}
-          >
-            <div className="receipt-progress-caption">
-              <span>
-                {formatStockQuantity(row.placedQuantity)} из{" "}
-                {formatStockQuantity(row.totalQuantity)}
-              </span>
-              <small className="receipt-hint">
-                {String(percent).replace(".", ",")}%
-              </small>
-            </div>
-            <div
-              className="receipt-progress-track"
-              role="progressbar"
-              aria-label="Прогресс размещения по количеству"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-            >
-              <span style={{ width: `${percent}%` }} />
-            </div>
-          </div>
-        );
-      },
+      render: (row) => (
+        <WarehouseDocumentProgress
+          quantity={row.placedQuantity}
+          total={row.totalQuantity}
+          completed={row.status === "PLACED"}
+          label="Прогресс размещения по количеству"
+        />
+      ),
     },
     {
       key: "receivedAt",
@@ -167,7 +116,7 @@ export function ReceiptListTable({
       className: "receipt-created-cell",
       sortValue: (row) => row.receivedAt,
       render: (row) => (
-        <ReceiptReceivedTime value={row.receivedAt} today={today} />
+        <WarehouseReceivedTime value={row.receivedAt} today={today} />
       ),
     },
     {
@@ -181,17 +130,23 @@ export function ReceiptListTable({
     },
   ];
   return (
-    <div className="receipt-list-layout" ref={container}>
-      {mobile ? (
-        <ReceiptListCards
+    <WarehouseDocumentLayout
+      cards={
+        <WarehouseDocumentCards
+          label="Приходы"
+          metricLabel="Размещено"
+          warehouse={(row) =>
+            row.warehouseNameSnapshot ?? "Склад не сопоставлен"
+          }
           items={items}
           onOpen={onOpen}
           getClassName={rowClassName}
           document={columns[0].render}
-          progress={columns[2].render}
+          metric={columns[2].render}
           received={columns[3].render}
         />
-      ) : (
+      }
+      table={
         <DataTable
           rows={items}
           getRowKey={(row) => row.id}
@@ -215,37 +170,7 @@ export function ReceiptListTable({
           onRowClick={(row) => onOpen(row.id)}
           columns={columns}
         />
-      )}
-    </div>
+      }
+    />
   );
 }
-
-const ReceiptReceivedTime = memo(function ReceiptReceivedTime({
-  value,
-  today,
-}: {
-  value: string;
-  today: string;
-}) {
-  const previousDay = new Date(`${today}T00:00:00Z`);
-  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
-  const yesterday = previousDay.toISOString().slice(0, 10);
-  const day = getBusinessDateString(new Date(value));
-  const relativeDay =
-    day === today ? "Сегодня" : day === yesterday ? "Вчера" : null;
-  const time = formatBusinessDateTime(value, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const date = formatBusinessDateTime(value, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-  return (
-    <time dateTime={value} title={formatBusinessDateTime(value)}>
-      <span>{relativeDay ? time : date}</span>
-      <small className="receipt-hint">{relativeDay ?? time}</small>
-    </time>
-  );
-});

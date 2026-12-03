@@ -24,4 +24,5 @@ export async function assertReservationAccess(
       code: 'FORBIDDEN',
       message: 'Недостаточно прав для этой операции.',
     });
+  return user;
 }

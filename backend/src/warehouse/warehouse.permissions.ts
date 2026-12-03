@@ -15,5 +15,6 @@ export const WAREHOUSE_PERMISSIONS = {
   ADJUSTMENTS_MANAGE: 'warehouse.adjustments.manage',
   RESERVATIONS_READ: 'warehouse.reservations.read',
   RESERVATIONS_MANAGE: 'warehouse.reservations.manage',
+  RESERVATIONS_DECREASE: 'warehouse.reservations.decrease',
   RESERVATIONS_COVERAGE_MANAGE: 'warehouse.reservations.coverage.manage',
 } as const;

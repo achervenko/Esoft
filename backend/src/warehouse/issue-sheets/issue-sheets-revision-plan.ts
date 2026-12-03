@@ -1,7 +1,11 @@
 import { Prisma, type WarehouseIssueSheetLine } from '@prisma/client';
 import type { ImportRow } from './one-c-issue-sheet-mapping.service';
 
-type Group = { row: ImportRow; components: ImportRow[] };
+type Group = {
+  row: ImportRow;
+  components: ImportRow[];
+  previousRows: Map<number, bigint>;
+};
 type CurrentLine = WarehouseIssueSheetLine & {
   assemblyAllocations: { quantity: Prisma.Decimal }[];
 };
@@ -9,7 +13,7 @@ type CurrentLine = WarehouseIssueSheetLine & {
 const signature = (
   row: Pick<
     ImportRow,
-    'itemId' | 'unitSnapshot' | 'orderId' | 'externalOrderId'
+    'itemId' | 'unitSnapshot' | 'orderId' | 'externalOrderId' | 'externalItemId'
   >,
 ) =>
   JSON.stringify([
@@ -17,6 +21,7 @@ const signature = (
     row.unitSnapshot,
     row.orderId,
     row.externalOrderId,
+    row.externalItemId,
   ]);
 
 export function planStartedRevision(current: CurrentLine[], groups: Group[]) {
@@ -28,6 +33,12 @@ export function planStartedRevision(current: CurrentLine[], groups: Group[]) {
     [];
   const stable = new Map<number, ImportRow>();
   const claimed = new Set<number>();
+  const previous = new Map(
+    groups.flatMap(({ previousRows }) =>
+      [...previousRows].map(([next, old]) => [old, next] as const),
+    ),
+  );
+  const nextByNumber = new Map(available.map((row) => [row.rowNumber, row]));
   const ordinary = new Map(
     groups
       .filter(({ components }) => !components.length)
@@ -35,11 +46,18 @@ export function planStartedRevision(current: CurrentLine[], groups: Group[]) {
   );
   const workLines = current.filter((row) => row.sourceAssembly === null);
   for (const old of workLines) {
-    if (old.kitLineId !== null) continue;
-    const next = ordinary.get(old.rowNumber);
+    const number = previous.get(old.id);
+    const next =
+      number === undefined
+        ? old.kitLineId === null
+          ? ordinary.get(old.rowNumber)
+          : undefined
+        : nextByNumber.get(number);
+    if (next && claimed.has(next.rowNumber)) continue;
     if (!next?.itemId || signature(next) !== signature(old)) continue;
     stable.set(old.rowNumber, next);
     claimed.add(next.rowNumber);
+    retained.set(next.rowNumber, old);
   }
 
   const unmatchedCounts = new Map<string, number>();
@@ -81,15 +99,21 @@ export function planStartedRevision(current: CurrentLine[], groups: Group[]) {
     }
     retained.set(next.rowNumber, old);
   }
+  const currentById = new Map(current.map((row) => [row.id, row]));
+  for (const { row, components, previousRows } of groups) {
+    const old = previousRows.get(row.rowNumber);
+    if (components.length && old !== undefined)
+      retained.set(row.rowNumber, currentById.get(old)!);
+  }
   return { retained, blockers };
 }
 
 export async function writeStartedRevision(
   tx: Prisma.TransactionClient,
   issueSheetId: bigint,
-  current: CurrentLine[],
+  current: WarehouseIssueSheetLine[],
   groups: Group[],
-  retained: Map<number, CurrentLine>,
+  retained: Map<number, WarehouseIssueSheetLine>,
 ) {
   const ids = [...retained.values()].map(({ id }) => id);
   const oldNumbers = new Set(current.map(({ rowNumber }) => rowNumber));

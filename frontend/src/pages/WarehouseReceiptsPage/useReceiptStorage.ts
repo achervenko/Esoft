@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { warehousesApi, type Warehouse } from "../../shared/api/warehouses-api";
+import type { Warehouse } from "../../shared/api/warehouses-api";
+import { listAllWarehouses } from "../../shared/warehouse/list-warehouses";
 import {
   storageLocationsApi,
   type StorageLocation,
@@ -21,14 +22,7 @@ export function useReceiptStorage(
     if (!enabled) return;
     const c = new AbortController();
     void (async () => {
-      const rows: Warehouse[] = [];
-      for (let page = 1; ; page++) {
-        const query = new URLSearchParams({ page: String(page), limit: "100" });
-        if (activeOnly) query.set("isActive", "true");
-        const result = await warehousesApi.list(query, c.signal);
-        rows.push(...result.items);
-        if (rows.length >= result.total || !result.items.length) break;
-      }
+      const rows = await listAllWarehouses(activeOnly, c.signal);
       if (!c.signal.aborted) setWarehouses(rows);
     })().catch((e) => {
       if (!c.signal.aborted) setWarehousesError(getApiErrorMessage(e));

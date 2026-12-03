@@ -1,0 +1,66 @@
+.issue-sheet-conflict-dialog.admin-modal {
+  width: min(740px, calc(100vw - 32px));
+}
+
+.issue-sheet-conflict-body,
+.issue-sheet-conflict-form,
+.issue-sheet-conflict-allocation {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.issue-sheet-conflict-form {
+  border-top: 1px solid var(--color-border-subtle, #e3e6eb);
+  padding-top: 16px;
+}
+
+.issue-sheet-conflict-form .receipt-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.issue-sheet-conflict-body p {
+  margin: 0;
+}
+
+.issue-sheet-conflict-changes {
+  display: grid;
+  gap: 8px;
+}
+
+.issue-sheet-conflict-changes ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.issue-sheet-conflict-changes li {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--color-border-subtle, #e3e6eb);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet-conflict-changes li > div {
+  padding: 12px;
+  min-width: 0;
+}
+
+.issue-sheet-conflict-changes li > div + div {
+  border-inline-start: 1px solid var(--color-border-subtle, #e3e6eb);
+}
+
+.issue-sheet-conflict-changes li div,
+.issue-sheet-conflict-changes li small {
+  display: block;
+}
+
+.issue-sheet-conflict-changes small {
+  color: var(--color-text-muted, #667085);
+}

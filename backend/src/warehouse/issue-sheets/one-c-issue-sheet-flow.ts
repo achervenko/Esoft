@@ -149,8 +149,11 @@ export class OneCIssueSheetFlow
             outcome: imported.outcome,
             documents: imported.documents.map((row) => ({
               id: row.externalId,
-              outcome: row.outcome === 'SUCCESS' ? 'PROCESSED' : 'FAILED',
-              code: row.errorCode ?? undefined,
+              outcome: row.outcome === 'SUCCESS' ? 'PROCESSED' : row.outcome,
+              code:
+                row.outcome === 'SKIPPED'
+                  ? undefined
+                  : (row.errorCode ?? undefined),
             })),
           };
         },

@@ -1,0 +1,44 @@
+.receipt-conflict-notice {
+  width: min(100%, 640px);
+  margin-inline: auto;
+  min-width: 0;
+}
+.receipt-conflict-notice > svg {
+  width: 32px;
+  height: 32px;
+}
+.receipt-conflict-notice > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 16px;
+}
+.receipt-conflict-message {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.receipt-conflict-message p {
+  margin: 0;
+}
+.receipt-conflict-message strong {
+  font-weight: 700;
+}
+
+.receipt-cancellation-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.receipt-cancellation-confirmation > input {
+  appearance: auto;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #111;
+}

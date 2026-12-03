@@ -1,0 +1,51 @@
+.receipt-document-info {
+  font-size: 12px;
+}
+.receipt-document-info summary {
+  cursor: pointer;
+}
+
+.receipt-top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.receipt-top-actions > button {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+}
+.receipt-top-actions > .page-back-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 760px) {
+  .receipt-top-actions {
+    padding-inline-start: 52px;
+  }
+}
+
+.receipt-actions-content {
+  gap: 14px;
+}
+.receipt-action-summary {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.receipt-action-summary > p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.receipt-action-summary svg {
+  flex-shrink: 0;
+}
+.receipt-actions-content > .receipt-actions:empty {
+  display: none;
+}

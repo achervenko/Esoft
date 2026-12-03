@@ -16,6 +16,7 @@ import {
   assertInvoiceReceiptAvailable,
   importedInvoiceId,
   lockInvoiceBeforeReceipt,
+  readPlacementOrders,
 } from './receipt-invoice-policy';
 @Injectable()
 export class WarehouseReceiptReconciliationService {
@@ -69,6 +70,14 @@ export class WarehouseReceiptReconciliationService {
         await assertInvoiceReceiptAvailable(tx, target, operationId);
         if (pairs.length !== manual.lines.length)
           invalid('Нужно сопоставить все строки ручного прихода.');
+        const orderLines = importedInvoiceId(target)
+          ? target.lines.filter((line) => line.orderSnapshot !== null)
+          : [];
+        const orders = new Map(
+          (await readPlacementOrders(tx, target, orderLines)).map(
+            ({ lineId, orderId }) => [lineId, orderId],
+          ),
+        );
         for (const pair of pairs) {
           const from = manual.lines.find((l) => l.id === pair.manualLineId),
             to = target.lines.find((l) => l.id === pair.receiptLineId);
@@ -84,17 +93,36 @@ export class WarehouseReceiptReconciliationService {
               'WAREHOUSE_RECEIPT_RECONCILIATION_INVALID',
               'Не совпадают товары или единицы строк.',
             );
-          if (importedInvoiceId(target) && to.orderSnapshot !== null)
-            receiptConflict(
-              'WAREHOUSE_RECEIPT_RECONCILIATION_INVALID',
-              'Строка заказа требует размещения с учётом резерва.',
-            );
           if (from.reconciledToLineId) {
             if (from.reconciledToLineId === to.id) continue;
             receiptConflict(
               'WAREHOUSE_RECEIPT_ALREADY_RECONCILED',
               'Строка уже связана с другим приходом.',
             );
+          }
+          if (orders.has(to.id)) {
+            const orderId = orders.get(to.id);
+            const placements = await tx.warehouseReceiptPlacement.findMany({
+              where: { receiptLineId: from.id },
+              select: { quantity: true, reservationSnapshot: true },
+            });
+            if (
+              !orderId ||
+              !placements.length ||
+              placements.some(
+                ({ quantity, reservationSnapshot: snapshot }) =>
+                  !snapshot ||
+                  typeof snapshot !== 'object' ||
+                  Array.isArray(snapshot) ||
+                  snapshot.orderId !== orderId ||
+                  typeof snapshot.reservationId !== 'string' ||
+                  snapshot.receivedQuantity !== quantity.toString(),
+              )
+            )
+              receiptConflict(
+                'WAREHOUSE_RECEIPT_RECONCILIATION_INVALID',
+                'Ручное размещение должно подтверждать резервирование всего количества строки под тот же заказ.',
+              );
           }
           const placed = await placedQuantity(tx, to.id),
             manualPlaced = await placedQuantity(tx, from.id);
