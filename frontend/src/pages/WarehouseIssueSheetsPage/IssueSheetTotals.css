@@ -1,0 +1,39 @@
+.issue-sheet-totals-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--color-text-muted, #697386);
+}
+
+.receipt-placement-location.issue-sheet-total-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  align-items: center;
+}
+
+.issue-sheet-total-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet-total-name small {
+  display: block;
+  margin-top: 4px;
+}
+
+.issue-sheet-total-status {
+  min-width: 0;
+}
+
+.issue-sheet-total-status .status-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .receipt-placement-location.issue-sheet-total-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}

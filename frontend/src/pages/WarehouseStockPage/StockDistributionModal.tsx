@@ -27,7 +27,7 @@ export function StockDistributionModal({
   onChanged: () => void;
 }) {
   const [restored, setRestored] = useState(() => {
-    const saved = readPendingStockMovement();
+    const saved = readPendingStockMovement(actorId);
     return saved?.data.item.id === position.item.id &&
       saved.data.warehouse.id === position.warehouse.id
       ? saved
@@ -81,6 +81,7 @@ export function StockDistributionModal({
         <>
           {consolidating ? (
             <StockConsolidationForm
+              actorId={actorId}
               canMoveReservations={canMoveReservations}
               data={operationData}
               onSavingChange={setTransferSaving}
@@ -98,6 +99,7 @@ export function StockDistributionModal({
           ) : (
             source && (
               <StockTransferForm
+                actorId={actorId}
                 canMoveReservations={canMoveReservations}
                 reservationId={source.reservationId}
                 embedded

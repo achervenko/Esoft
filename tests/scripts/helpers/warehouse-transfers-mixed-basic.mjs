@@ -11,6 +11,19 @@ export async function verifyMixedBasics(
     "HTTP Transfers accepts an explicit mixed split and rejects missing reservation permission",
     async () => {
       const f = await fixture();
+      const assembly = await c.prisma.warehouseStorageLocation.create({
+        data: {
+          warehouseId: c.a.warehouseId,
+          purpose: "ASSEMBLY",
+          name: "Сборка",
+        },
+      });
+      const blocked = await request("POST", "/api/warehouse/transfers", 409, {
+        ...f.command,
+        toLocationId: c.loc(assembly),
+      });
+      assert.equal(blocked.code, "WAREHOUSE_TRANSFER_ASSEMBLY_LOCATION");
+      assert.equal(await c.stock.getBalance(f.itemId, c.loc(assembly)), null);
       const overview = await request(
         "GET",
         `/api/warehouse/stock-overview/items/${f.itemId}/warehouses/${c.a.warehouseId}`,

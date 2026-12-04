@@ -12,6 +12,10 @@ vi.mock("../../shared/api/warehouse-stock-api", () => ({
   warehouseStockApi: {
     warehouses: vi.fn(),
     storageLocations: vi.fn(),
+    locationsOverview: vi.fn(),
+    locationContents: vi.fn(),
+    moveLocation: vi.fn(),
+    previewLocationTransfer: vi.fn(),
     list: vi.fn(),
     distribution: vi.fn(),
     transfer: vi.fn(),

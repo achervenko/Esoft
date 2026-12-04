@@ -5,6 +5,7 @@ import { verifyIssueSheetsQuery } from "./warehouse-issue-sheets.query.mjs";
 import { verifyIssueSheetsConcurrency } from "./warehouse-issue-sheets.concurrency.mjs";
 import { verifyIssueSheetsAtomicity } from "./warehouse-issue-sheets.atomicity.mjs";
 import { verifyIssueSheetsEditing } from "./warehouse-issue-sheets.editing.mjs";
+import { verifyInactiveItems } from "./issue-sheets-inactive-items.integration.mjs";
 
 export async function verifyIssueSheets(prisma, test) {
   for (const [name, verify] of [
@@ -14,6 +15,7 @@ export async function verifyIssueSheets(prisma, test) {
     ["concurrency", verifyIssueSheetsConcurrency],
     ["atomicity", verifyIssueSheetsAtomicity],
     ["editing", verifyIssueSheetsEditing],
+    ["import with inactive items", verifyInactiveItems],
   ]) {
     const run = async () => verify(await createIssueSheetsTestContext(prisma));
     if (test) await test.test(name, run);

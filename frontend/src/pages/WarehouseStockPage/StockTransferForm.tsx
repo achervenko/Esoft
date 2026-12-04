@@ -8,6 +8,7 @@ import { useStockTransferForm } from "./useStockTransferForm";
 import "./StockTransferForm.css";
 
 export function StockTransferForm({
+  actorId,
   data,
   source,
   onClose,
@@ -17,6 +18,7 @@ export function StockTransferForm({
   reservationId,
   onSavingChange,
 }: {
+  actorId?: string | null;
   data: StockDistribution;
   source: StockDistribution["locations"][number];
   onClose: () => void;
@@ -27,6 +29,7 @@ export function StockTransferForm({
   onSavingChange?: (saving: boolean) => void;
 }) {
   const state = useStockTransferForm({
+    actorId,
     data,
     source,
     canMoveReservations,

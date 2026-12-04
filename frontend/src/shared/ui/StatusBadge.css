@@ -1,0 +1,30 @@
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.status-badge--good {
+  color: #246342;
+  background: #eaf6ed;
+}
+
+.status-badge--warning {
+  color: #b45309;
+  background: #fff3df;
+}
+
+.status-badge--danger {
+  color: #b42318;
+  background: #fff0ee;
+}
+
+.status-badge--with-info {
+  padding-block: 2px;
+  padding-right: 2px;
+}

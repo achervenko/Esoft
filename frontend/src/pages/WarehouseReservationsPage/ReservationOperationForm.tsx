@@ -184,20 +184,28 @@ function ReservationEditForm({
       {operation.kind === "decrease" ||
       (operation.kind === "demand" && form.release > 0n) ? (
         <>
-          {form.r?.allocations.map((a) => (
-            <TextField
-              key={a.id}
-              label={`${a.location.warehouse.name} — ${a.location.name} (до ${formatStockQuantity(a.quantity)} ${form.r?.item.unit})`}
-              inputMode="decimal"
-              value={form.allocations[a.location.id] ?? ""}
-              onChange={(value) =>
-                form.setAllocations((previous) => ({
-                  ...previous,
-                  [a.location.id]: value,
-                }))
-              }
-            />
-          ))}
+          {form.r?.allocations.map((a) =>
+            a.location.purpose === "ASSEMBLY" ? (
+              <Notice key={a.id}>
+                {a.location.name}: {formatStockQuantity(a.quantity)}{" "}
+                {form.r?.item.unit}. Для снятия резерва верните товар на полку
+                через лист сборки.
+              </Notice>
+            ) : (
+              <TextField
+                key={a.id}
+                label={`${a.location.warehouse.name} — ${a.location.name} (до ${formatStockQuantity(a.quantity)} ${form.r?.item.unit})`}
+                inputMode="decimal"
+                value={form.allocations[a.location.id] ?? ""}
+                onChange={(value) =>
+                  form.setAllocations((previous) => ({
+                    ...previous,
+                    [a.location.id]: value,
+                  }))
+                }
+              />
+            ),
+          )}
           {operation.kind === "decrease" && form.r?.deficitQuantity !== "0" && (
             <TextField
               label={`Снять из дефицита (до ${formatStockQuantity(form.r?.deficitQuantity ?? "0")})`}

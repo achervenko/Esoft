@@ -1,3 +1,7 @@
+.warehouse-stock-page > .admin-page-header {
+  align-items: center;
+  flex-wrap: nowrap;
+}
 .warehouse-stock-page h1 {
   padding-inline-start: var(--optical-inset-page);
 }
@@ -95,37 +99,80 @@
   display: block;
   margin-top: 4px;
 }
-.stock-detail-heading {
+.stock-card-heading {
   display: flex;
-  gap: 14px;
-  align-items: start;
-}
-.stock-detail-heading h3,
-.stock-detail-heading h2 {
-  margin: 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.stock-detail-heading p {
-  margin: 6px 0;
-}
-.stock-cards {
-  display: grid;
-  gap: 12px;
-}
-.stock-card {
-  display: grid;
+  min-width: 0;
   gap: 10px;
-  border: 1px solid #e3e6eb;
-  border-radius: 8px;
-  padding: 14px;
+  align-items: center;
+}
+.stock-position-card .receipt-card-open {
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  row-gap: 12px;
+}
+.stock-position-card .receipt-card-open > svg {
+  justify-self: end;
+}
+.stock-card-heading .warehouse-item-identity {
+  gap: 2px;
+}
+.stock-card-heading .warehouse-item-identity-name {
+  font-size: 16px;
+}
+.stock-position-card .receipt-card-warehouse {
+  grid-column: 1;
+  display: grid;
+  align-content: end;
+  gap: 2px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.stock-card p {
+.stock-position-card .receipt-card-warehouse > :first-child {
+  color: var(--color-text, #111827);
+  font-size: 14px;
+  font-weight: 600;
+}
+.stock-position-card .receipt-card-metric {
+  grid-column: 2;
+  align-self: end;
   margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.stock-position-card .receipt-card-metric > strong {
+  font-size: 18px;
+}
+.stock-card-title {
+  min-width: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.stock-card-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 @media (max-width: 760px) {
   .stock-results {
     padding: 12px;
   }
+}
+.warehouse-stock-page .stock-view-switch,
+.warehouse-stock-page > .search-toolbar > .admin-primary-button {
+  box-sizing: border-box;
+  width: 117px;
+  height: 38px;
+}
+.warehouse-stock-page .stock-view-switch {
+  margin-inline-start: auto;
+  padding: 2px;
+}
+.warehouse-stock-page .stock-view-switch button {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
 }

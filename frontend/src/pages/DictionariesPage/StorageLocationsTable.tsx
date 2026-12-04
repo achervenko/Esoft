@@ -50,7 +50,9 @@ export function StorageLocationsTable({
                 editLabel={`Редактировать место ${r.name}`}
                 deleteLabel={`Удалить место ${r.name}`}
                 onEdit={() => onEdit(r)}
-                onDelete={() => void onDelete(r)}
+                onDelete={
+                  r.purpose === "ASSEMBLY" ? undefined : () => void onDelete(r)
+                }
               />
             ),
           },

@@ -63,6 +63,11 @@ async function lockTransferReferences(
       code: 'WAREHOUSE_LOCATION_NOT_FOUND',
       message: 'Место хранения не найдено.',
     });
+  if (from.purpose === 'ASSEMBLY' || to.purpose === 'ASSEMBLY')
+    throw new ConflictException({
+      code: 'WAREHOUSE_TRANSFER_ASSEMBLY_LOCATION',
+      message: 'Верните товар из зоны сборки через лист сборки.',
+    });
   return { item, from, to };
 }
 export async function prepareTransferExecution(

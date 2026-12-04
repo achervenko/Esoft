@@ -100,6 +100,7 @@ export function ReservationItemRow({
                 quantity={a.quantity}
                 unit={r.item.unit}
                 action={
+                  a.location.purpose !== "ASSEMBLY" &&
                   onOperation &&
                   (coverage || manage) && (
                     <button
@@ -125,6 +126,11 @@ export function ReservationItemRow({
                   )
                 }
               />
+              {a.location.purpose === "ASSEMBLY" && (
+                <small>
+                  Для снятия резерва верните товар на полку через лист сборки.
+                </small>
+              )}
             </div>
           ))}
           {deficit && (

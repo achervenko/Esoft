@@ -5,7 +5,7 @@ type AdminTableActionsProps = {
   disabled?: boolean;
   deleteLabel: string;
   editLabel: string;
-  onDelete: () => void;
+  onDelete?: () => void;
   onEdit: () => void;
 };
 
@@ -28,16 +28,18 @@ export function AdminTableActions({
       >
         <Edit2 size={17} />
       </button>
-      <button
-        aria-label={deleteLabel}
-        className="admin-icon-button"
-        disabled={disabled}
-        onClick={onDelete}
-        title="Удалить"
-        type="button"
-      >
-        <Trash2 size={17} />
-      </button>
+      {onDelete && (
+        <button
+          aria-label={deleteLabel}
+          className="admin-icon-button"
+          disabled={disabled}
+          onClick={onDelete}
+          title="Удалить"
+          type="button"
+        >
+          <Trash2 size={17} />
+        </button>
+      )}
     </div>
   );
 }

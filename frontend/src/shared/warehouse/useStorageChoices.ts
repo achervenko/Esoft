@@ -7,6 +7,7 @@ export function useStorageChoices(
   enabled: boolean,
   warehouseId: string,
   activeOnly = false,
+  includeLocations = true,
 ) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [places, setPlaces] = useState<{
@@ -44,7 +45,7 @@ export function useStorageChoices(
     return () => c.abort();
   }, [enabled, activeOnly, attempt]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !includeLocations) return;
     const c = new AbortController();
     setLocationLoading(true);
     setLocationError(null);
@@ -68,12 +69,18 @@ export function useStorageChoices(
         if (!c.signal.aborted) setLocationLoading(false);
       });
     return () => c.abort();
-  }, [enabled, warehouseId, activeOnly, attempt]);
+  }, [enabled, warehouseId, activeOnly, attempt, includeLocations]);
   return {
     warehouses: enabled ? warehouses : [],
-    locations: enabled && places?.key === warehouseId ? places.rows : [],
-    loading: enabled ? warehouseLoading || locationLoading : false,
-    error: enabled ? (warehouseError ?? locationError) : null,
+    locations:
+      enabled && includeLocations && places?.key === warehouseId
+        ? places.rows
+        : [],
+    loading:
+      enabled && (warehouseLoading || (includeLocations && locationLoading)),
+    error: enabled
+      ? (warehouseError ?? (includeLocations ? locationError : null))
+      : null,
     retry: () => setAttempt((v) => v + 1),
   };
 }

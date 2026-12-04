@@ -1,6 +1,5 @@
 import { WarehouseProductSummary } from "../../shared/warehouse/WarehouseProductSummary";
-import "./StockConsolidationForm.css";
-import { Forklift } from "lucide-react";
+import { StockMoveAllButton } from "./StockMoveAllButton";
 import { Notice } from "../../shared/ui/Notice";
 import type {
   StockPosition,
@@ -80,26 +79,21 @@ export function StockDistributionOverview({
       )}
       {data && !hasLocations && <p>Остатки в местах хранения отсутствуют.</p>}
       {data && canTransfer && (
-        <button
-          type="button"
-          className="admin-secondary-button stock-transfer-icon-button stock-consolidation-button"
-          aria-label="Переместить всё"
-          title="Переместить всё"
+        <StockMoveAllButton
           disabled={
             loading ||
             !!error ||
             data.reservationMismatch ||
             !data.item.isActive ||
             !data.warehouse.isActive ||
-            (quantityMillis(data.totalQuantity) ?? 0n) <= 0n
+            !data.locations.some(
+              ({ location, quantity }) =>
+                location.purpose !== "ASSEMBLY" &&
+                (quantityMillis(quantity) ?? 0n) > 0n,
+            )
           }
           onClick={onConsolidate}
-        >
-          <span className="stock-consolidation-icons" aria-hidden="true">
-            <Forklift size={20} />
-            <Forklift size={20} />
-          </span>
-        </button>
+        />
       )}
     </div>
   );

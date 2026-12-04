@@ -9,9 +9,11 @@ import "./WarehouseDocumentList.css";
 export function WarehouseDocumentLayout({
   table,
   cards,
+  minTableWidth,
 }: {
   table: ReactNode;
   cards: ReactNode;
+  minTableWidth?: number;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [narrowContainer, setNarrowContainer] = useState(false);
@@ -23,11 +25,13 @@ export function WarehouseDocumentLayout({
     const measure = () => {
       const width = element.getBoundingClientRect().width;
       const minimum =
-        Number.parseFloat(
+        minTableWidth ??
+        (Number.parseFloat(
           getComputedStyle(element).getPropertyValue(
             "--receipt-table-min-width",
           ),
-        ) || 650;
+        ) ||
+          650);
       if (width > 0) setNarrowContainer(width < minimum);
     };
     measure();
@@ -37,7 +41,7 @@ export function WarehouseDocumentLayout({
         : new ResizeObserver(measure);
     observer?.observe(element);
     return () => observer?.disconnect();
-  }, []);
+  }, [minTableWidth]);
   return (
     <div className="receipt-list-layout" ref={container}>
       {mobile ? cards : table}

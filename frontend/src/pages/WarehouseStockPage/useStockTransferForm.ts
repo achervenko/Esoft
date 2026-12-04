@@ -18,6 +18,7 @@ import { transferRequestKey } from "./stock-page.utils";
 import { stockTransferQuantity } from "./StockTransferQuantity";
 
 export function useStockTransferForm({
+  actorId,
   data,
   source,
   onSaved,
@@ -25,6 +26,7 @@ export function useStockTransferForm({
   canMoveReservations = false,
   reservationId,
 }: {
+  actorId?: string | null;
   data: StockDistribution;
   source: StockDistribution["locations"][number];
   onSaved: () => void;
@@ -33,7 +35,7 @@ export function useStockTransferForm({
   reservationId?: string;
 }) {
   const [restored] = useState(() => {
-    const saved = readPendingStockMovement();
+    const saved = readPendingStockMovement(actorId);
     return saved?.kind === "transfer" &&
       saved.input.itemId === data.item.id &&
       saved.data.warehouse.id === data.warehouse.id &&
@@ -111,19 +113,23 @@ export function useStockTransferForm({
       quantity: normalized,
       comment: comment.trim(),
     };
+    let owner: string;
     try {
-      await persistStockMovement({
-        kind: "transfer",
-        data,
-        input: attempt,
-        warehouseId,
-        source: {
-          balance: source,
-          ...(selectedReservationId
-            ? { reservationId: selectedReservationId }
-            : {}),
+      owner = await persistStockMovement(
+        {
+          kind: "transfer",
+          data,
+          input: attempt,
+          warehouseId,
+          source: {
+            balance: source,
+            ...(selectedReservationId
+              ? { reservationId: selectedReservationId }
+              : {}),
+          },
         },
-      });
+        actorId,
+      );
     } catch (e) {
       setError(getApiErrorMessage(e));
       busy.current = false;
@@ -135,7 +141,7 @@ export function useStockTransferForm({
     setPending(attempt);
     try {
       await warehouseStockApi.transfer(attempt);
-      clearPendingStockMovement(attempt.requestKey);
+      clearPendingStockMovement(attempt.requestKey, owner);
       pendingRef.current = null;
       setPending(null);
       onSavingChange?.(false);
@@ -151,7 +157,7 @@ export function useStockTransferForm({
             e.code?.startsWith("WAREHOUSE_") &&
             e.code !== "WAREHOUSE_TRANSFER_REQUEST_CONFLICT"))
       ) {
-        clearPendingStockMovement(attempt.requestKey);
+        clearPendingStockMovement(attempt.requestKey, owner);
         pendingRef.current = null;
         setPending(null);
       }

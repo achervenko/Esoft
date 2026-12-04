@@ -28,6 +28,62 @@ export async function verifyStorageStructure(prisma) {
   });
   const a = await warehouses.create({ name: " Проектный склад " }, actor.id);
   const b = await warehouses.create({ name: "Электрики" }, actor.id);
+  const assemblyFor = (id) =>
+    prisma.warehouseStorageLocation.findMany({
+      where: { warehouseId: BigInt(id), purpose: "ASSEMBLY" },
+    });
+  const [assembly] = await assemblyFor(a.id);
+  assert.equal(assembly.name, "Сборка");
+  assert.equal(assembly.isActive, true);
+  assert.equal((await assemblyFor(b.id)).length, 1);
+  await assert.rejects(
+    locations.update(String(assembly.id), { isActive: false }, actor.id),
+    code("WAREHOUSE_ASSEMBLY_MANAGED"),
+  );
+  const legacy = await prisma.warehouse.create({
+    data: {
+      name: "Legacy warehouse",
+      storageLocations: { create: { name: "Сборка" } },
+    },
+  });
+  await Promise.all([
+    warehouses.onApplicationBootstrap(),
+    warehouses.onApplicationBootstrap(),
+  ]);
+  const backfill = await assemblyFor(legacy.id);
+  assert.equal(backfill.length, 1);
+  assert.equal(backfill[0].name, "Сборка 2");
+  assert.equal(backfill[0].isActive, true);
+  assert.deepEqual(await assemblyFor(a.id), [assembly]);
+  const assemblyItem = await prisma.warehouseItem.create({
+    data: {
+      article: "ASSEMBLY-GUARD",
+      name: "Assembly guard item",
+      unit: "шт",
+    },
+  });
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('esoft.assembly_operation', 'on', true)`;
+    await tx.warehouseBalance.create({
+      data: {
+        itemId: assemblyItem.id,
+        storageLocationId: assembly.id,
+        quantity: "1",
+      },
+    });
+  });
+  await assert.rejects(
+    warehouses.update(a.id, { isActive: false }, actor.id),
+    code("WAREHOUSE_ASSEMBLY_OCCUPIED"),
+  );
+  assert.equal((await warehouses.findOne(a.id)).isActive, true);
+  assert.deepEqual(await assemblyFor(a.id), [assembly]);
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('esoft.assembly_operation', 'on', true)`;
+    await tx.warehouseBalance.deleteMany({
+      where: { itemId: assemblyItem.id },
+    });
+  });
   assert.equal(a.name, "Проектный склад");
   assert.equal(typeof a.id, "string");
   assert.equal(a.isActive, true);
@@ -67,7 +123,7 @@ export async function verifyStorageStructure(prisma) {
   assert.notEqual(x.id, y.id);
   assert.deepEqual(
     (await locations.list({ warehouseId: b.id })).items.map((r) => r.id),
-    [y.id],
+    [y.id, String((await assemblyFor(b.id))[0].id)],
   );
   await assert.rejects(
     locations.create({ warehouseId: a.id, name: x.name }, actor.id),
@@ -102,6 +158,7 @@ export async function verifyStorageStructure(prisma) {
   );
   await locations.update(x.id, { isActive: false }, actor.id);
   await warehouses.update(a.id, { isActive: false }, actor.id);
+  assert.equal((await assemblyFor(a.id))[0].isActive, false);
   await assert.rejects(
     locations.update(x.id, { isActive: true }, actor.id),
     code("WAREHOUSE_INACTIVE"),
@@ -112,6 +169,7 @@ export async function verifyStorageStructure(prisma) {
   );
   await locations.update(x.id, { name: "Историческое место" }, actor.id);
   await warehouses.update(a.id, { isActive: true }, actor.id);
+  assert.deepEqual(await assemblyFor(a.id), [assembly]);
   await locations.update(x.id, { isActive: true }, actor.id);
   const failAudit = {
     writeFieldChanges: async () => {

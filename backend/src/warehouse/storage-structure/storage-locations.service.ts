@@ -195,6 +195,15 @@ export class WarehouseStorageLocationsService {
       if (!reference) notFound();
       await lockWarehouse(tx, reference.warehouseId, data.isActive === true);
       const previous = await this.lock(tx, id);
+      if (
+        previous.purpose === 'ASSEMBLY' &&
+        data.isActive !== undefined &&
+        data.isActive !== previous.isActive
+      )
+        throw new ConflictException({
+          code: 'WAREHOUSE_ASSEMBLY_MANAGED',
+          message: 'Зона сборки включается и отключается вместе со складом.',
+        });
       const item = await tx.warehouseStorageLocation.update({
         where: { id },
         data,

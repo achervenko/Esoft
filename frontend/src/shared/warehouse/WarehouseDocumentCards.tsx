@@ -4,14 +4,16 @@ import { useWindowedGrid } from "../lib/useWindowedGrid";
 
 type Props<Row> = {
   label: string;
-  metricLabel: string;
+  metricLabel?: string;
   warehouse: (row: Row) => ReactNode;
   items: Row[];
   onOpen?: (id: string) => void;
+  disabled?: boolean;
   getClassName: (row: Row) => string | undefined;
   document: (row: Row) => ReactNode;
   metric: (row: Row) => ReactNode;
-  received: (row: Row) => ReactNode;
+  received?: (row: Row) => ReactNode;
+  actions?: (row: Row) => ReactNode;
 };
 export function WarehouseDocumentCards<Row extends { id: string }>({
   label,
@@ -19,10 +21,12 @@ export function WarehouseDocumentCards<Row extends { id: string }>({
   warehouse,
   items,
   onOpen,
+  disabled,
   getClassName,
   document,
   metric,
   received,
+  actions,
 }: Props<Row>) {
   const window = useWindowedGrid(items.length);
   return (
@@ -42,13 +46,17 @@ export function WarehouseDocumentCards<Row extends { id: string }>({
             {onOpen && <ChevronRight size={20} aria-hidden="true" />}
             <span className="receipt-card-warehouse">{warehouse(row)}</span>
             <span className="receipt-card-metric">
-              <span className="receipt-card-caption">{metricLabel}</span>
+              {metricLabel && (
+                <span className="receipt-card-caption">{metricLabel}</span>
+              )}
               {metric(row)}
             </span>
-            <span className="receipt-card-received">
-              <span>Получен</span>
-              {received(row)}
-            </span>
+            {received && (
+              <span className="receipt-card-received">
+                <span>Получен</span>
+                {received(row)}
+              </span>
+            )}
           </>
         );
         return (
@@ -63,12 +71,14 @@ export function WarehouseDocumentCards<Row extends { id: string }>({
                 type="button"
                 className="receipt-card-open"
                 onClick={() => onOpen(row.id)}
+                disabled={disabled}
               >
                 {content}
               </button>
             ) : (
               <div className="receipt-card-open receipt-card-static">
                 {content}
+                {actions?.(row)}
               </div>
             )}
           </article>

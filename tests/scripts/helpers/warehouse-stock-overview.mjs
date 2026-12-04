@@ -55,6 +55,157 @@ export async function verifyStockOverview(
     oid = String(other.id),
     iid = String(item.id);
   await t.test(
+    "search crosses items and locations with positive balances",
+    async () => {
+      for (const search of ["ПОДШИП", "%_\\"]) {
+        const locations = await overview.listStockLocations({
+          warehouseId: wid,
+          search,
+        });
+        assert.equal(locations.total, 4);
+        assert.deepEqual(
+          locations.items.map(({ id }) => id),
+          places.slice(0, 4).map(({ location }) => String(location.id)),
+        );
+      }
+      const stockAtLocation = await overview.list({ search: "ДРУГОЕ МЕСТО" });
+      assert.deepEqual(
+        stockAtLocation.items.map(({ id }) => id),
+        [`${iid}:${oid}`],
+      );
+      const stockAtOwnLocation = await overview.list({
+        warehouseId: wid,
+        search: "Место 0",
+        quantityState: "ALL",
+      });
+      assert.deepEqual(
+        stockAtOwnLocation.items.map(({ id, quantity }) => [id, quantity]),
+        [
+          [`${iid}:${wid}`, "18.01"],
+          [`${zero.id}:${wid}`, "0"],
+        ],
+      );
+      const zeroAtLocation = await overview.list({
+        warehouseId: wid,
+        search: "Место 0",
+        quantityState: "ZERO",
+      });
+      assert.deepEqual(
+        zeroAtLocation.items.map(({ id }) => id),
+        [`${zero.id}:${wid}`],
+      );
+      assert.equal(
+        (
+          await overview.list({
+            warehouseId: wid,
+            search: "Место 4",
+            quantityState: "ALL",
+          })
+        ).total,
+        1,
+      );
+      assert.equal(
+        (await overview.list({ warehouseId: wid, search: "Место 4" })).total,
+        0,
+      );
+    },
+  );
+  await t.test(
+    "shelf search accepts Cyrillic and Latin lookalikes",
+    async () => {
+      const shelf = await prisma.warehouseStorageLocation.create({
+        data: { warehouseId: warehouse.id, name: "А-02" },
+      });
+      await prisma.warehouseBalance.create({
+        data: { itemId: item.id, storageLocationId: shelf.id, quantity: "1" },
+      });
+      try {
+        for (const search of ["a-02", "а-02"]) {
+          const stock = await overview.list({ warehouseId: wid, search });
+          assert.deepEqual(
+            stock.items.map(({ id }) => id),
+            [`${iid}:${wid}`],
+          );
+          const locations = await overview.listStockLocations({
+            warehouseId: wid,
+            search,
+          });
+          assert.deepEqual(
+            locations.items.map(({ id }) => id),
+            [String(shelf.id)],
+          );
+        }
+      } finally {
+        await prisma.warehouseBalance.deleteMany({
+          where: { storageLocationId: shelf.id },
+        });
+        await prisma.warehouseStorageLocation.delete({
+          where: { id: shelf.id },
+        });
+      }
+    },
+  );
+  await t.test(
+    "location overview puts assembly first and pages balances by location",
+    async () => {
+      const assembly = await prisma.warehouseStorageLocation.create({
+        data: {
+          warehouseId: warehouse.id,
+          name: "Ячейка сборки",
+          purpose: "ASSEMBLY",
+        },
+      });
+      const empty = await prisma.warehouseStorageLocation.create({
+        data: { warehouseId: warehouse.id, name: "А пустое место" },
+      });
+      const first = await overview.listStockLocations({
+        warehouseId: wid,
+        limit: "1",
+      });
+      assert.equal(first.total, places.length + 2);
+      assert.equal(first.items[0].id, String(assembly.id));
+      assert.equal(first.items[0].itemsCount, 0);
+      const next = await overview.listStockLocations({
+        warehouseId: wid,
+        limit: "1",
+        page: "2",
+      });
+      assert.equal(next.items[0].id, String(places[0].location.id));
+      assert.equal(next.items[0].itemsCount, 1);
+      const last = await overview.listStockLocations({
+        warehouseId: wid,
+        limit: "1",
+        page: String(first.total),
+      });
+      assert.equal(last.items[0].id, String(places[4].location.id));
+      const beforeLast = await overview.listStockLocations({
+        warehouseId: wid,
+        limit: "1",
+        page: String(first.total - 1),
+      });
+      assert.equal(beforeLast.items[0].id, String(empty.id));
+      const filtered = await overview.listStockLocations({
+        warehouseId: String(other.id),
+        search: "ДРУГОЕ",
+      });
+      assert.deepEqual(
+        filtered.items.map((row) => row.id),
+        [String(foreign.id)],
+      );
+      const contents = await overview.readStockLocation(
+        String(places[0].location.id),
+        {},
+      );
+      assert.equal(contents.total, 1);
+      assert.equal(contents.items[0].quantity, "10.001");
+      assert.equal(contents.items[0].freeQuantity, "10.001");
+      assert.deepEqual(
+        (await overview.readStockLocation(String(assembly.id), {})).items,
+        [],
+      );
+    },
+  );
+  await t.test(
     "empty pages preserve total and tied sorts paginate without gaps",
     async () => {
       for (const filter of [
@@ -228,6 +379,41 @@ export async function verifyStockOverview(
         (await overview.distribution(iid, oid)).totalQuantity,
         String(Number(before) + 1),
       );
+    },
+  );
+  await t.test(
+    "assembly stock contributes to physical totals but is never free",
+    async () => {
+      const assembly = await prisma.warehouseStorageLocation.findFirstOrThrow({
+        where: { warehouseId: warehouse.id, purpose: "ASSEMBLY" },
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('esoft.assembly_operation', 'on', true)`;
+        await tx.warehouseBalance.create({
+          data: {
+            itemId: item.id,
+            storageLocationId: assembly.id,
+            quantity: "4",
+          },
+        });
+      });
+      const distribution = await overview.distribution(iid, wid);
+      assert.equal(distribution.totalQuantity, "21.01");
+      assert.equal(distribution.freeQuantity, "17.01");
+      assert.equal(
+        distribution.locations.find(
+          ({ location }) => location.id === String(assembly.id),
+        ).freeQuantity,
+        "0",
+      );
+      const byItem = await overview.list({ warehouseId: wid, search: "6204" });
+      assert.equal(byItem.items[0].freeQuantity, "17.01");
+      const byLocation = await overview.readStockLocation(
+        String(assembly.id),
+        {},
+      );
+      assert.equal(byLocation.items[0].quantity, "4");
+      assert.equal(byLocation.items[0].freeQuantity, "0");
     },
   );
 }

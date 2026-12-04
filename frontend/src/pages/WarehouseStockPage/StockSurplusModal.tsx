@@ -64,10 +64,12 @@ export function StockSurplusModal({
               disabled={!warehouseId || choices.loading || !!choices.error}
               value={locationId}
               onChange={setLocationId}
-              options={choices.locations.map((location) => ({
-                value: location.id,
-                label: location.name,
-              }))}
+              options={choices.locations
+                .filter((location) => location.purpose !== "ASSEMBLY")
+                .map((location) => ({
+                  value: location.id,
+                  label: location.name,
+                }))}
             />
           </fieldset>
         )}

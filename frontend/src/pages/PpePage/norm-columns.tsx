@@ -1,30 +1,30 @@
 import type { PpePosition } from "../../shared/api/ppe";
 import type { DataTableColumn } from "../../shared/ui/DataTable";
-import { InfoTooltip } from "../../shared/ui/InfoTooltip";
+import { StatusBadge } from "../../shared/ui/StatusBadge";
 import { normStatusLabels, type NormCoverage } from "./norm-coverage";
 
 const statuses = {
   invalid: {
     label: normStatusLabels.invalid,
-    className: "ppe-norm-invalid",
+    tone: "warning",
     rank: 1,
   },
   complete: {
     label: normStatusLabels.complete,
-    className: "ppe-good",
+    tone: "good",
     rank: 2,
   },
   missing: {
     label: normStatusLabels.missing,
-    className: "ppe-norm-missing",
+    tone: "danger",
     rank: 0,
   },
   partial: {
     label: normStatusLabels.partial,
-    className: "ppe-norm-invalid",
+    tone: "warning",
     rank: 1,
   },
-};
+} as const;
 
 export function createNormColumns({
   coverage,
@@ -52,25 +52,24 @@ export function createNormColumns({
       label: "Статус",
       render: (row) => {
         const summary = forPosition(row.id);
-        const { label, className } = statuses[summary.status];
+        const { label, tone } = statuses[summary.status];
         const showInfo =
           summary.status !== "complete" || Boolean(summary.reasons?.length);
         return (
-          <span
-            className={`ppe-badge ppe-norm-coverage-badge ${className}${showInfo ? " ppe-norm-coverage-with-info info-tooltip-tone-inherit" : ""}`}
-          >
-            {label}
-            {showInfo && (
-              <InfoTooltip
-                label={`Причины статуса «${label}»: ${row.name}`}
-                reasons={
-                  summary.reasons?.length
-                    ? summary.reasons
-                    : ["Нет подходящей действующей нормы"]
-                }
-              />
-            )}
-          </span>
+          <StatusBadge
+            label={label}
+            tone={tone}
+            info={
+              showInfo
+                ? {
+                    label: `Причины статуса «${label}»: ${row.name}`,
+                    reasons: summary.reasons?.length
+                      ? summary.reasons
+                      : ["Нет подходящей действующей нормы"],
+                  }
+                : undefined
+            }
+          />
         );
       },
       sortValue: (row) => statuses[forPosition(row.id).status].rank,

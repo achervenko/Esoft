@@ -39,13 +39,15 @@ export function useReservationPlaces(itemId: string, enabled: boolean) {
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        for (const row of result.items)
+        for (const row of result.items) {
+          if (
+            row.location.purpose === "ASSEMBLY" ||
+            !row.location.warehouse.isActive
+          )
+            continue;
           free[row.location.id] = row.freeQuantity;
-        locations.push(
-          ...result.items
-            .map((row) => row.location)
-            .filter((l) => l.warehouse.isActive),
-        );
+          locations.push(row.location);
+        }
         if (page * result.limit >= result.total || !result.items.length) break;
       }
       if (!controller.signal.aborted)

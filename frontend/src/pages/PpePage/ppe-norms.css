@@ -6,14 +6,6 @@
   justify-content: space-between;
 }
 
-.ppe-norm-invalid {
-  color: #b45309;
-  background: #fff3df;
-}
-.ppe-norm-missing {
-  color: #b42318;
-  background: #fff0ee;
-}
 .ppe-transition-control {
   display: flex;
   align-items: center;
@@ -89,12 +81,6 @@
   text-align: left;
 }
 
-.ppe-norm-coverage-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .ppe-norms-list-card {
   container: ppe-norm-list / inline-size;
 }
@@ -109,9 +95,4 @@
   .ppe-norm-open-column {
     display: none;
   }
-}
-
-.ppe-norm-coverage-with-info {
-  padding-block: 2px;
-  padding-right: 2px;
 }

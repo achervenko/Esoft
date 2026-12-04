@@ -77,6 +77,17 @@ export class WarehouseStockAdjustmentCommandService {
             )
           : [];
         await this.stock.lockBalances(tx, input.itemId, [input.locationId]);
+        if (
+          await tx.warehouseStorageLocation.findFirst({
+            where: { id: BigInt(input.locationId), purpose: 'ASSEMBLY' },
+            select: { id: true },
+          })
+        )
+          throw new ConflictException({
+            code: 'WAREHOUSE_ADJUSTMENT_ASSEMBLY_LOCATION',
+            message:
+              'Корректировка зоны сборки недоступна. Верните товар на полку через лист сборки.',
+          });
         const current = await this.stock.getBalance(
           input.itemId,
           input.locationId,

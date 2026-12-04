@@ -77,6 +77,17 @@ export async function verifyStockQuantities(c, t) {
         freeQuantity: "0",
         reservationMismatch: false,
       });
+      const location = await overview.readStockLocation(c.loc(c.a), {});
+      const locationItem = location.items.find((row) => row.item.id === itemId);
+      assert.deepEqual(amounts(locationItem), {
+        quantity: "3.125",
+        reservedQuantity: "3.125",
+        freeQuantity: "0",
+        reservationMismatch: false,
+      });
+      assert.equal(locationItem.reservations.length, 1);
+      assert.equal(locationItem.reservations[0].order.id, order.id);
+      assert.equal(locationItem.reservations[0].quantity, "3.125");
     },
   );
   await t.test(

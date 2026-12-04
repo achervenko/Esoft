@@ -13,6 +13,11 @@ import { stockId } from '../stock/stock.validation';
 import { lockWarehouse } from '../storage-structure/storage-structure.policy';
 import { WarehouseTransfersService } from './transfers.service';
 import { parseConsolidation } from './transfers-consolidation.validation';
+import { assertConsolidationContents } from './transfers-consolidation-contents';
+import {
+  previewLocationTransfer,
+  transferLocation,
+} from './transfers-location';
 
 @Injectable()
 export class WarehouseTransferConsolidationService {
@@ -21,6 +26,12 @@ export class WarehouseTransferConsolidationService {
     private readonly stock: WarehouseStockService,
     private readonly transfers: WarehouseTransfersService,
   ) {}
+  transferLocation(value: unknown, actor: string) {
+    return transferLocation(this.prisma, this.transfers, value, actor);
+  }
+  previewLocationTransfer(id: string, actor: string) {
+    return previewLocationTransfer(this.prisma, id, actor);
+  }
   consolidate(value: unknown, actor: string) {
     const input = parseConsolidation(value);
     const hash = createHash('sha256')
@@ -95,12 +106,36 @@ export class WarehouseTransferConsolidationService {
         for (const id of [...new Set(locations.map((l) => l.warehouseId))].sort(
           (a, b) => (a < b ? -1 : a > b ? 1 : 0),
         ))
-          await lockWarehouse(tx, id, true);
-        await this.stock.lockBalances(tx, input.itemId, [
+          await lockWarehouse(
+            tx,
+            id,
+            true,
+            id === BigInt(input.fromWarehouseId),
+          );
+        const locationIds = [
           ...new Set(
             input.moves.map((m) => m.fromLocationId).concat(input.toLocationId),
           ),
-        ]);
+        ];
+        // Stock writers lock the location before changing a balance or allocation.
+        // Include empty source shelves so a new balance cannot slip into the move.
+        await tx.$queryRaw`
+          SELECT id FROM warehouse_storage_locations
+          WHERE (warehouse_id = ${BigInt(input.fromWarehouseId)} AND purpose = 'STANDARD')
+             OR id IN (${Prisma.join(locationIds.map(BigInt))})
+          ORDER BY id FOR UPDATE
+        `;
+        await this.stock.lockBalances(tx, input.itemId, locationIds);
+        if (
+          await tx.warehouseStorageLocation.findFirst({
+            where: { id: { in: locationIds.map(BigInt) }, purpose: 'ASSEMBLY' },
+            select: { id: true },
+          })
+        )
+          throw new ConflictException(
+            'Товар из зоны сборки возвращается на полку через лист сборки.',
+          );
+        await assertConsolidationContents(tx, input);
         if (reservationIds.length) {
           const reservations = await tx.warehouseReservation.findMany({
             where: {
@@ -110,7 +145,7 @@ export class WarehouseTransferConsolidationService {
             select: { id: true, orderId: true, itemId: true },
           });
           // Match the single-transfer reservation lock order across all sources.
-          reservations.sort((a, b) => a.id.localeCompare(b.id));
+          reservations.sort((a, b) => a.orderId.localeCompare(b.orderId));
           for (const { orderId, itemId } of reservations)
             await lockReservation(tx, orderId, itemId);
         }

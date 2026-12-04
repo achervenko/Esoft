@@ -37,15 +37,18 @@ export function IssueSheetPosition({
   reload: () => void;
 }) {
   const [matchingLine, setMatchingLine] = useState<IssueSheetLine>();
+  const inactiveMatch =
+    line.error === "Номенклатура отключена. Выберите активную карточку.";
   const canMatch =
     canReadCatalog &&
     !refreshing &&
     !sheet.hasSourceConflict &&
     ["DRAFT", "READY", "IN_PROGRESS"].includes(sheet.status) &&
-    line?.itemId === null &&
+    (line.itemId === null || inactiveMatch) &&
     line.sourceAssembly === null &&
     line.matchingStatus === "UNMATCHED" &&
     (line.error === null ||
+      inactiveMatch ||
       line.error === "Номенклатура 1С не сопоставлена.") &&
     line.pickedQuantity === "0" &&
     line.issuedQuantity === "0";
@@ -100,9 +103,11 @@ export function IssueSheetPosition({
           </button>
         </div>
       )}
-      {((!canMatch && line.error) || line.orderError) && (
+      {(((!canMatch || inactiveMatch) && line.error) || line.orderError) && (
         <Notice>
-          {[!canMatch && line.error, line.orderError].filter(Boolean).join(" ")}
+          {[(!canMatch || inactiveMatch) && line.error, line.orderError]
+            .filter(Boolean)
+            .join(" ")}
         </Notice>
       )}
       {!sheet.hasSourceConflict &&

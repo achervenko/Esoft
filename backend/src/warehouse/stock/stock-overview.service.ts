@@ -3,6 +3,11 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseStockOverview } from './stock-overview.validation';
 import { stockId } from './stock.validation';
+import { stockLocationNameMatches } from './stock-location-search';
+import {
+  listStockLocations,
+  readStockLocation,
+} from './stock-locations-overview';
 import {
   readReservedQuantities,
   readStockGroupQuantities,
@@ -25,6 +30,12 @@ type Group = {
 @Injectable()
 export class WarehouseStockOverviewService {
   constructor(private readonly prisma: PrismaService) {}
+  listStockLocations(query: unknown) {
+    return listStockLocations(this.prisma, query);
+  }
+  readStockLocation(id: string, query: unknown) {
+    return readStockLocation(this.prisma, id, query);
+  }
   list(value: unknown) {
     const q = parseStockOverview(value);
     const conditions = [Prisma.sql`TRUE`];
@@ -34,7 +45,13 @@ export class WarehouseStockOverviewService {
       const pattern =
         '%' + q.search.replace(/[\\%_]/g, (char) => '\\' + char) + '%';
       conditions.push(
-        Prisma.sql`(i.article ILIKE ${pattern} OR i.name ILIKE ${pattern})`,
+        Prisma.sql`(i.article ILIKE ${pattern} OR i.name ILIKE ${pattern} OR (b.item_id, l.warehouse_id) IN (
+          SELECT matched.item_id, ml.warehouse_id
+          FROM warehouse_balances matched
+          JOIN warehouse_storage_locations ml ON ml.id = matched.storage_location_id
+          WHERE ${stockLocationNameMatches(Prisma.sql`ml.name`, pattern)}
+          ${q.quantityState === 'POSITIVE' ? Prisma.sql`AND matched.quantity > 0` : Prisma.empty}
+        ))`,
       );
     }
     // The location filter selects item/warehouse groups; totals cover the entire warehouse.
@@ -132,7 +149,11 @@ export class WarehouseStockOverviewService {
               .map((b) => ({
                 location: locationWithWarehouseDto(b.storageLocation),
                 quantity: b.quantity.toString(),
-                ...stockQuantityDto(b.quantity, reserved.get(stockPairKey(b))),
+                ...stockQuantityDto(
+                  b.quantity,
+                  reserved.get(stockPairKey(b)),
+                  b.storageLocation.purpose,
+                ),
               })),
           };
         });
@@ -201,7 +222,11 @@ export class WarehouseStockOverviewService {
             balanceId: String(b.id),
             location: locationWithWarehouseDto(b.storageLocation),
             quantity: b.quantity.toString(),
-            ...stockQuantityDto(b.quantity, reservedQuantity),
+            ...stockQuantityDto(
+              b.quantity,
+              reservedQuantity,
+              b.storageLocation.purpose,
+            ),
           };
         });
         const reservedTotal = quantities.reduce(

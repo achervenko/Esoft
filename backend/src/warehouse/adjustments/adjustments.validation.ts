@@ -121,7 +121,7 @@ export function parseAdjustment(value: unknown) {
         const row = entry as Record<string, unknown>;
         return {
           reservationId: uuid(row.reservationId),
-          quantity: stockQuantity(row.quantity).toString(),
+          quantity: stockQuantity(row.quantity, true).toString(),
           expectedQuantity: stockQuantity(row.expectedQuantity).toString(),
         };
       })

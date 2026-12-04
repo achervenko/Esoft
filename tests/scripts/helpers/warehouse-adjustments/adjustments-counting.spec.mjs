@@ -4,6 +4,34 @@ import { code } from "./adjustments-test-context.mjs";
 
 export async function verify(run) {
   await run(
+    "surplus rejects the assembly zone before writing",
+    async ({ prisma, admin, adjustments, request, location }) => {
+      const assembly = await prisma.warehouseStorageLocation.create({
+        data: {
+          warehouseId: location.warehouseId,
+          purpose: "ASSEMBLY",
+          name: "Сборка",
+        },
+      });
+      const payload = await request({
+        type: "SURPLUS",
+        quantity: "1",
+        locationId: String(assembly.id),
+      });
+      await assert.rejects(
+        adjustments.adjustStock(payload, admin.id),
+        code("WAREHOUSE_ADJUSTMENT_ASSEMBLY_LOCATION"),
+      );
+      assert.equal(await prisma.warehouseStockAdjustment.count(), 0);
+      assert.equal(
+        await prisma.warehouseBalance.count({
+          where: { storageLocationId: assembly.id },
+        }),
+        0,
+      );
+    },
+  );
+  await run(
     "simple correction with a document is audited and replay-safe",
     async ({ prisma, admin, adjustments, request, quantity }) => {
       const payload = await request();

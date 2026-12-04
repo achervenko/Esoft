@@ -10,6 +10,124 @@ import { WarehouseStockPage } from "./WarehouseStockPage";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 const reader = ["warehouse.stock.read"];
+it("opens a location in the warehouse group and retains the search on return", async () => {
+  const place = { ...location, purpose: "STANDARD" as const, itemsCount: 1 };
+  vi.mocked(warehouseStockApi.locationsOverview).mockResolvedValue({
+    items: [place],
+    total: 1,
+    page: 1,
+    limit: 50,
+  });
+  vi.mocked(warehouseStockApi.locationContents).mockResolvedValue({
+    items: [
+      {
+        id: "10",
+        item: position.item,
+        quantity: "10",
+        reservedQuantity: "3",
+        freeQuantity: "7",
+        reservationMismatch: false,
+        reservations: [
+          {
+            reservationId: "3",
+            order: { id: "4", number: "1С-4", name: "Заказ" },
+            quantity: "3",
+          },
+        ],
+      },
+    ],
+    total: 1,
+    page: 1,
+    limit: 50,
+  });
+  const page = render(<WarehouseStockPage userPermissions={reader} />);
+  fireEvent.click(screen.getByRole("button", { name: "По местам хранения" }));
+  await screen.findByRole("heading", { name: warehouse.name });
+  expect(warehouseStockApi.locationContents).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Настройки поиска остатков" }),
+  );
+  const warehouseSelect = screen.getByRole("combobox", { name: "Склад" });
+  await waitFor(() => expect(warehouseSelect).not.toBeDisabled());
+  fireEvent.click(warehouseSelect);
+  fireEvent.click(await screen.findByRole("option", { name: warehouse.name }));
+  fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "Ангар" },
+  });
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(warehouseStockApi.locationsOverview)
+        .mock.lastCall?.[0].get("search"),
+    ).toBe("Ангар"),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Открыть остатки" }),
+  );
+  const modal = within(
+    await screen.findByRole("dialog", {
+      name: `Номенклатура (${location.name})`,
+    }),
+  );
+  expect(await modal.findByText("7 шт")).toBeInTheDocument();
+  expect(modal.getByText("3 шт")).toBeInTheDocument();
+  expect(modal.getByText("Резерв: 1С-4")).toBeInTheDocument();
+  expect(modal.getByText("Свободный остаток")).toBeInTheDocument();
+  expect(modal.queryByRole("button", { name: "Переместить" })).toBeNull();
+  fireEvent.click(modal.getByRole("button", { name: "Закрыть" }));
+  expect(screen.getByRole("searchbox")).toHaveValue("Ангар");
+  expect(
+    vi
+      .mocked(warehouseStockApi.locationsOverview)
+      .mock.lastCall?.[0].get("warehouseId"),
+  ).toBe(warehouse.id);
+  page.rerender(
+    <WarehouseStockPage
+      userPermissions={[
+        ...reader,
+        "warehouse.transfers.manage",
+        "warehouse.reservations.manage",
+        "warehouse.adjustments.manage",
+      ]}
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Открыть остатки" }),
+  );
+  const writable = within(
+    await screen.findByRole("dialog", {
+      name: `Номенклатура (${location.name})`,
+    }),
+  );
+  const reserved = within(
+    (await writable.findByText("Резерв: 1С-4")).closest("tr")!,
+  );
+  fireEvent.click(
+    reserved.getByRole("button", { name: /Исправить количество/ }),
+  );
+  await screen.findByRole("dialog", { name: "Исправить количество" });
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+  const free = within(
+    (await writable.findByText("Свободный остаток")).closest("tr")!,
+  );
+  fireEvent.click(free.getByRole("button", { name: "Переместить" }));
+  await screen.findByRole("dialog", { name: "Переместить остаток" });
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+  expect(free.queryByRole("button", { name: "Переместить всё" })).toBeNull();
+  vi.mocked(warehouseStockApi.previewLocationTransfer).mockResolvedValue({
+    version: "a".repeat(64),
+    items: [{ ...position.item, quantity: "10", reservedQuantity: "3" }],
+  });
+  fireEvent.click(writable.getByRole("button", { name: "Переместить всё" }));
+  const all = within(
+    await screen.findByRole("dialog", { name: "Переместить всё" }),
+  );
+  expect(
+    all.getByText(/Будет перенесено всё содержимое места/),
+  ).toBeInTheDocument();
+  expect(await all.findByText(/10 шт \(в резерве 3 шт\)/)).toBeInTheDocument();
+});
 it("does not fetch data without stock read permission", () => {
   render(<WarehouseStockPage userPermissions={[]} />);
   expect(
@@ -140,6 +258,57 @@ it("renders mobile cards and keeps an explicit empty state", async () => {
     target: { value: "нет товара" },
   });
   await screen.findByText("По вашему запросу остатки не найдены.");
+});
+it("uses the receipt cards when the content is narrow at a desktop viewport", async () => {
+  vi.mocked(useMediaQuery).mockReturnValue(false);
+  const width = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      return {
+        width: this.classList.contains("receipt-list-layout") ? 350 : 0,
+      } as DOMRect;
+    });
+  try {
+    const place = { ...location, purpose: "STANDARD" as const, itemsCount: 1 };
+    vi.mocked(warehouseStockApi.locationsOverview).mockResolvedValue({
+      items: [place],
+      total: 1,
+      page: 1,
+      limit: 50,
+    });
+    vi.mocked(warehouseStockApi.locationContents).mockResolvedValue({
+      items: [
+        {
+          id: "10",
+          item: position.item,
+          quantity: "10",
+          reservedQuantity: "0",
+          freeQuantity: "10",
+          reservationMismatch: false,
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 50,
+    });
+    render(<WarehouseStockPage userPermissions={reader} />);
+    expect(await screen.findByRole("list", { name: "Остатки" })).toHaveClass(
+      "receipt-cards",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Подшипник/ }));
+    expect(
+      await screen.findByRole("list", { name: "Распределение остатков" }),
+    ).toHaveClass("receipt-cards");
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    fireEvent.click(screen.getByRole("button", { name: "По местам хранения" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Угол ангара/ }));
+    expect(
+      await screen.findByRole("list", { name: "Распределение остатков" }),
+    ).toHaveClass("receipt-cards");
+    expect(screen.queryByRole("table")).toBeNull();
+  } finally {
+    width.mockRestore();
+  }
 });
 it("retains the table when refreshing fails and retries without disappearing", async () => {
   render(<WarehouseStockPage userPermissions={reader} />);

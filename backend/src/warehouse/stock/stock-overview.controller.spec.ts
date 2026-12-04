@@ -9,6 +9,8 @@ describe('Stock overview HTTP access', () => {
   const overview = {
     list: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     distribution: jest.fn().mockResolvedValue({ locations: [] }),
+    listStockLocations: jest.fn().mockResolvedValue({ items: [] }),
+    readStockLocation: jest.fn().mockResolvedValue({ items: [] }),
   };
   const warehouses = { list: jest.fn().mockResolvedValue({ items: [] }) };
   const locations = { list: jest.fn().mockResolvedValue({ items: [] }) };
@@ -45,6 +47,19 @@ describe('Stock overview HTTP access', () => {
     const query = { warehouseId: '1', isActive: 'true', page: '2' };
     expect(warehouses.list).toHaveBeenCalledWith(query);
     expect(locations.list).toHaveBeenCalledWith(query);
+    for (const resource of ['locations', 'locations/1']) {
+      expect(
+        (
+          await http.request(
+            {
+              method: 'GET',
+              path: `/api/warehouse/stock-overview/${resource}`,
+            },
+            'admin',
+          )
+        ).status,
+      ).toBe(200);
+    }
   });
   it.each(['admin', 'storekeeper'])('allows stock readers %s', async (role) => {
     expect(
@@ -80,6 +95,8 @@ describe('Stock overview HTTP access', () => {
         '/api/warehouse/stock-overview/filters/warehouses',
         '/api/warehouse/stock-overview/filters/storage-locations',
         '/api/warehouse/stock-overview/items/1/warehouses/2',
+        '/api/warehouse/stock-overview/locations',
+        '/api/warehouse/stock-overview/locations/1',
       ])
         expect((await http.request({ method: 'GET', path }, role)).status).toBe(
           403,

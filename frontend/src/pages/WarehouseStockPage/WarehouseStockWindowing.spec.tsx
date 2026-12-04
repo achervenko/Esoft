@@ -20,7 +20,7 @@ it.each(["table", "cards"])(
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
         const grid =
-          this.tagName === "TBODY" || this.classList.contains("stock-cards");
+          this.tagName === "TBODY" || this.classList.contains("receipt-cards");
         return {
           x: 0,
           y: grid ? -offset : 0,

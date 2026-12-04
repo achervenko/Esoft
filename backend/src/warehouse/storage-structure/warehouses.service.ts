@@ -7,7 +7,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { syncWarehouseAssemblyLocation } from './warehouse-assembly-location';
 import {
   AuditAction,
   AuditModule,
@@ -60,11 +62,29 @@ function isWarehouseNameUniqueViolation(
 }
 
 @Injectable()
-export class WarehousesService {
+export class WarehousesService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
   ) {}
+
+  async onApplicationBootstrap() {
+    const missingZones = await this.prisma.warehouse.findMany({
+      where: {
+        isActive: true,
+        storageLocations: { none: { purpose: 'ASSEMBLY', isActive: true } },
+      },
+      select: { id: true },
+    });
+    for (const { id } of missingZones)
+      await this.prisma.$transaction(async (tx) => {
+        const [warehouse] = await tx.$queryRaw<{ is_active: boolean }[]>`
+          SELECT is_active FROM warehouses WHERE id = ${id} FOR UPDATE
+        `;
+        if (warehouse?.is_active)
+          await syncWarehouseAssemblyLocation(tx, id, true);
+      });
+  }
 
   async list(value: unknown) {
     const { search, isActive, page, limit, offset, sortBy, sortOrder } =
@@ -123,6 +143,7 @@ export class WarehousesService {
             select,
           })
         : await tx.warehouse.create({ data, select });
+      await syncWarehouseAssemblyLocation(tx, row.id, row.isActive);
       await this.writeAudit(tx, actor, previous, row);
       return dto(row);
     });
@@ -138,7 +159,7 @@ export class WarehousesService {
       if (
         data.isActive === false &&
         (await tx.warehouseStorageLocation.count({
-          where: { warehouseId: id, isActive: true },
+          where: { warehouseId: id, isActive: true, purpose: 'STANDARD' },
         }))
       )
         throw new ConflictException({
@@ -146,6 +167,8 @@ export class WarehousesService {
           message: 'Сначала деактивируйте места хранения этого склада.',
         });
       const row = await tx.warehouse.update({ where: { id }, data, select });
+      if (data.isActive !== undefined)
+        await syncWarehouseAssemblyLocation(tx, id, row.isActive);
       await this.writeAudit(tx, actor, previous, row);
       return dto(row);
     });

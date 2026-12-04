@@ -16,6 +16,22 @@ export class WarehouseTransfersController {
   consolidate(@Body() body: unknown, @Session() session: UserSession<Auth>) {
     return this.consolidation.consolidate(body, session.user.id);
   }
+  @Get('move-location/:id')
+  @RequirePermission(WAREHOUSE_PERMISSIONS.TRANSFERS_MANAGE)
+  previewLocationTransfer(
+    @Param('id') id: string,
+    @Session() session: UserSession<Auth>,
+  ) {
+    return this.consolidation.previewLocationTransfer(id, session.user.id);
+  }
+  @Post('move-location')
+  @RequirePermission(WAREHOUSE_PERMISSIONS.TRANSFERS_MANAGE)
+  transferLocation(
+    @Body() body: unknown,
+    @Session() session: UserSession<Auth>,
+  ) {
+    return this.consolidation.transferLocation(body, session.user.id);
+  }
   @Post()
   @RequirePermission(WAREHOUSE_PERMISSIONS.TRANSFERS_MANAGE)
   create(@Body() body: unknown, @Session() session: UserSession<Auth>) {

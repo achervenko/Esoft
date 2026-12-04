@@ -1,21 +1,19 @@
 import { pendingStockPosition } from "./pending-stock-movement";
 import { useState } from "react";
+import { Boxes, Warehouse } from "lucide-react";
 import { SearchToolbar } from "../../shared/ui/SearchToolbar";
-import { AdminModal } from "../../shared/ui/AdminModal";
-import { SelectField } from "../../shared/ui/SelectField";
 import { Notice } from "../../shared/ui/Notice";
-import { ListLoadMore } from "../../shared/ui/ListLoadMore";
 import { hasPermission } from "../../shared/lib/permissions";
-import { useMediaQuery } from "../../shared/lib/useMediaQuery";
 import type { StockPosition } from "../../shared/api/warehouse-stock-api";
 import { useWarehouseStock } from "./useWarehouseStock";
-import { useStorageChoices } from "../../shared/warehouse/useStorageChoices";
-import { WarehouseStockTable } from "./WarehouseStockTable";
 import { StockDistributionModal } from "./StockDistributionModal";
-import { WarehouseStockCards } from "./WarehouseStockCards";
 import { StockSurplusModal } from "./StockSurplusModal";
+import { StockLocationsOverview } from "./StockLocationsOverview";
 import "../../shared/ui/AdminPage.css";
+import { StockFiltersModal } from "./StockFiltersModal";
+import { StockItemsOverview } from "./StockItemsOverview";
 import "./WarehouseStockPage.css";
+import "../../shared/ui/Tabs.css";
 export function WarehouseStockPage({
   userPermissions,
   actorId,
@@ -29,25 +27,16 @@ export function WarehouseStockPage({
     "warehouse.adjustments.manage",
   );
   const [surplusOpen, setSurplusOpen] = useState(false);
+  const [surplusRevision, setSurplusRevision] = useState(0);
+  const [byLocation, setByLocation] = useState(false);
   const canTransfer = hasPermission(
     userPermissions,
     "warehouse.transfers.manage",
   );
-  const page = useWarehouseStock(enabled),
-    choices = useStorageChoices(enabled, page.warehouseId);
-  const mobile = useMediaQuery("(max-width: 760px)");
-  const [selected, setSelected] = useState<StockPosition | null>(() =>
-    pendingStockPosition(),
-  );
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const list = page.list,
-    rows = list.data?.items ?? [];
-  const stale = list.isPreviousData;
-  const filtered = !!(
-    page.search ||
-    page.warehouseId ||
-    page.locationId ||
-    page.quantityState !== "POSITIVE"
+  const page = useWarehouseStock(enabled && !byLocation);
+  const [selected, setSelected] = useState<StockPosition | null>(() =>
+    pendingStockPosition(actorId),
   );
   if (!enabled)
     return (
@@ -55,15 +44,44 @@ export function WarehouseStockPage({
         <Notice tone="error">Недостаточно прав для просмотра остатков.</Notice>
       </section>
     );
+  const viewSwitch = (
+    <div
+      className="equipment-card-tabs stock-view-switch"
+      role="group"
+      aria-label="Разрез остатков"
+    >
+      <button
+        type="button"
+        className={!byLocation ? "active" : undefined}
+        aria-pressed={!byLocation}
+        aria-label="По номенклатуре"
+        title="По номенклатуре"
+        onClick={() => setByLocation(false)}
+      >
+        <Boxes size={20} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className={byLocation ? "active" : undefined}
+        aria-pressed={byLocation}
+        aria-label="По местам хранения"
+        title="По местам хранения"
+        onClick={() => setByLocation(true)}
+      >
+        <Warehouse size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
   return (
     <section className="admin-page warehouse-stock-page">
       <header className="admin-page-header">
         <h1>Остатки</h1>
+        {viewSwitch}
       </header>
       <SearchToolbar
         value={page.search}
         onChange={page.setSearch}
-        label="Поиск остатков по артикулу и наименованию"
+        label="Поиск остатков по товару или месту хранения"
         inputProps={{ maxLength: 255 }}
         onCreate={canAdjust ? () => setSurplusOpen(true) : undefined}
         createAriaLabel="Добавить остаток"
@@ -71,147 +89,54 @@ export function WarehouseStockPage({
           label: "Настройки поиска остатков",
           count:
             Number(!!page.warehouseId) +
-            Number(!!page.locationId) +
-            Number(page.quantityState !== "POSITIVE"),
+            (byLocation
+              ? 0
+              : Number(!!page.locationId) +
+                Number(page.quantityState !== "POSITIVE")),
           expanded: filtersOpen,
           onOpen: () => setFiltersOpen(true),
         }}
       />
       {filtersOpen && (
-        <AdminModal
-          title="Настройки поиска"
+        <StockFiltersModal
+          page={page}
+          byLocation={byLocation}
           onClose={() => setFiltersOpen(false)}
-        >
-          <div className="admin-form">
-            <SelectField
-              label="Склад"
-              value={page.warehouseId}
-              onChange={page.setWarehouse}
-              searchable
-              options={[
-                { value: "", label: "Все склады" },
-                ...choices.warehouses.map((w) => ({
-                  value: w.id,
-                  label: w.name + (!w.isActive ? " (неактивен)" : ""),
-                })),
-              ]}
-              disabled={choices.loading}
-            />
-            <SelectField
-              label="Место хранения"
-              value={page.locationId}
-              onChange={page.setLocationId}
-              searchable
-              options={[
-                { value: "", label: "Все места хранения" },
-                ...choices.locations.map((l) => ({
-                  value: l.id,
-                  label:
-                    l.name +
-                    (!page.warehouseId ? ` — ${l.warehouse.name}` : "") +
-                    (!l.isActive ? " (неактивно)" : ""),
-                })),
-              ]}
-              disabled={choices.loading}
-            />
-            <SelectField
-              label="Наличие"
-              value={page.quantityState}
-              onChange={page.setQuantityState}
-              options={[
-                { value: "POSITIVE", label: "В наличии или в резерве" },
-                { value: "ZERO", label: "Только нулевые" },
-                { value: "ALL", label: "Все остатки" },
-              ]}
-            />
-            {choices.error && (
-              <Notice tone="error">
-                Не удалось загрузить фильтры: {choices.error}
-                <button type="button" onClick={choices.retry}>
-                  Повторить загрузку фильтров
-                </button>
-              </Notice>
-            )}
-            <div className="admin-form-actions">
-              <button
-                type="button"
-                className="admin-secondary-button"
-                disabled={!filtered}
-                onClick={page.reset}
-              >
-                Сбросить фильтры
-              </button>
-              <button
-                type="button"
-                className="admin-primary-button"
-                onClick={() => setFiltersOpen(false)}
-              >
-                Готово
-              </button>
-            </div>
-          </div>
-        </AdminModal>
+        />
       )}
-      <section
-        className="stock-results"
-        aria-label="Складские остатки"
-        aria-busy={list.loading}
-      >
-        {list.error && (!list.data || stale) && (
-          <Notice tone="error">
-            {list.error}
-            <button type="button" onClick={list.retry}>
-              Повторить загрузку остатков
-            </button>
-          </Notice>
-        )}
-        {list.loading && !list.data ? (
-          <p role="status">Загрузка остатков…</p>
-        ) : (
-          list.data && (
-            <>
-              {!rows.length && !list.error && (
-                <p>
-                  {page.search
-                    ? "По вашему запросу остатки не найдены."
-                    : "Остатки не найдены."}
-                </p>
-              )}
-              {rows.length > 0 &&
-                (mobile ? (
-                  <WarehouseStockCards
-                    rows={rows}
-                    disabled={stale}
-                    onOpen={setSelected}
-                  />
-                ) : (
-                  <WarehouseStockTable
-                    rows={rows}
-                    sort={page.sort}
-                    onSort={page.setSort}
-                    onOpen={setSelected}
-                    disabled={stale}
-                  />
-                ))}
-              {!stale && <ListLoadMore list={list} />}
-            </>
-          )
-        )}
-      </section>
-      {selected && (
-        <StockDistributionModal
-          key={JSON.stringify([actorId, selected.id])}
+      {byLocation ? (
+        <StockLocationsOverview
+          filtersOpen={filtersOpen}
+          search={page.settledSearch}
+          warehouseId={page.warehouseId}
+          surplusRevision={surplusRevision}
           actorId={actorId}
-          position={selected}
           canTransfer={canTransfer}
+          canAdjust={canAdjust}
           canMoveReservations={hasPermission(
             userPermissions,
             "warehouse.reservations.manage",
           )}
-          canAdjust={canAdjust}
-          onClose={() => setSelected(null)}
-          onChanged={page.refresh}
         />
+      ) : (
+        <>
+          <StockItemsOverview page={page} onOpen={setSelected} />
+          {selected && (
+            <StockDistributionModal
+              key={JSON.stringify([actorId, selected.id])}
+              actorId={actorId}
+              position={selected}
+              canTransfer={canTransfer}
+              canMoveReservations={hasPermission(
+                userPermissions,
+                "warehouse.reservations.manage",
+              )}
+              canAdjust={canAdjust}
+              onClose={() => setSelected(null)}
+              onChanged={page.refresh}
+            />
+          )}
+        </>
       )}
       {canAdjust && surplusOpen && (
         <StockSurplusModal
@@ -220,7 +145,8 @@ export function WarehouseStockPage({
           onClose={() => setSurplusOpen(false)}
           onSaved={() => {
             setSurplusOpen(false);
-            page.refresh();
+            if (byLocation) setSurplusRevision((revision) => revision + 1);
+            else page.refresh();
           }}
         />
       )}

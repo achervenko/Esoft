@@ -60,7 +60,11 @@ export class WarehouseStockQueryService {
       return {
         items: items.map((row) => ({
           ...balanceDto(row),
-          ...stockQuantityDto(row.quantity, reserved.get(stockPairKey(row))),
+          ...stockQuantityDto(
+            row.quantity,
+            reserved.get(stockPairKey(row)),
+            row.storageLocation.purpose,
+          ),
         })),
         total,
         page: query.page,
@@ -94,7 +98,11 @@ export class WarehouseStockQueryService {
       const reserved = await readReservedQuantities(client, [row]);
       return {
         ...balanceDto(row),
-        ...stockQuantityDto(row.quantity, reserved.get(stockPairKey(row))),
+        ...stockQuantityDto(
+          row.quantity,
+          reserved.get(stockPairKey(row)),
+          row.storageLocation.purpose,
+        ),
       };
     };
     return tx

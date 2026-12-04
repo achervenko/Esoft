@@ -7,7 +7,11 @@ import {
 import { StockDistributionModal } from "./StockDistributionModal";
 import { WarehouseStockPage } from "./WarehouseStockPage";
 import { warehouseStockApi } from "../../shared/api/warehouse-stock-api";
-import { readPendingStockMovement } from "./pending-stock-movement";
+import {
+  clearPendingStockMovement,
+  persistStockMovement,
+  readPendingStockMovement,
+} from "./pending-stock-movement";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 it.each(["transfer", "consolidation"] as const)(
@@ -27,6 +31,7 @@ it.each(["transfer", "consolidation"] as const)(
     });
     render(
       <StockDistributionModal
+        actorId="test-actor"
         position={position}
         canTransfer
         onClose={vi.fn()}
@@ -62,7 +67,7 @@ it.each(["transfer", "consolidation"] as const)(
       }),
     );
     await screen.findByText("Ответ потерян");
-    const first = readPendingStockMovement()!;
+    const first = readPendingStockMovement("test-actor")!;
     expect(first.input).toEqual(vi.mocked(api).mock.calls[0][0]);
     cleanup();
     vi.mocked(warehouseStockApi.distribution).mockResolvedValue({
@@ -78,6 +83,33 @@ it.each(["transfer", "consolidation"] as const)(
     });
     render(
       <WarehouseStockPage
+        actorId="another-user"
+        userPermissions={["warehouse.stock.read", "warehouse.transfers.manage"]}
+      />,
+    );
+    expect(await screen.findByText("Остатки не найдены.")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Повторить перемещение" }),
+    ).toBeNull();
+    expect(readPendingStockMovement("another-user")).toBeNull();
+    expect(readPendingStockMovement("test-actor")).toEqual(first);
+    vi.mocked(warehouseStockApi.currentUserId).mockResolvedValueOnce(
+      "another-user",
+    );
+    const second = {
+      ...first,
+      input: { ...first.input, requestKey: "second-key" },
+    } as typeof first;
+    await persistStockMovement(second, "another-user");
+    expect(readPendingStockMovement("another-user")?.input.requestKey).toBe(
+      "second-key",
+    );
+    clearPendingStockMovement("second-key", "another-user");
+    expect(readPendingStockMovement("test-actor")).toEqual(first);
+    cleanup();
+    render(
+      <WarehouseStockPage
+        actorId="test-actor"
         userPermissions={["warehouse.stock.read", "warehouse.transfers.manage"]}
       />,
     );
@@ -100,6 +132,8 @@ it.each(["transfer", "consolidation"] as const)(
     await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api).mock.calls[1][0]).toEqual(first.input);
     expect(applied.size).toBe(1);
-    await waitFor(() => expect(readPendingStockMovement()).toBeNull());
+    await waitFor(() =>
+      expect(readPendingStockMovement("test-actor")).toBeNull(),
+    );
   },
 );

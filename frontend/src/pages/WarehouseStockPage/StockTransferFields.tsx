@@ -78,7 +78,9 @@ export function StockTransferFields({
             required
             disabled={locked || choices.loading}
             options={choices.locations
-              .filter((l) => l.id !== source.location.id)
+              .filter(
+                (l) => l.id !== source.location.id && l.purpose !== "ASSEMBLY",
+              )
               .map((l) => ({ value: l.id, label: l.name }))}
             placeholder=""
           />

@@ -1,8 +1,9 @@
 import type { StockPosition } from "../../shared/api/warehouse-stock-api";
-import { useWindowedGrid } from "../../shared/lib/useWindowedGrid";
-import { WarehouseItemPhoto } from "../../shared/warehouse/WarehouseItemPhoto";
+import { WarehouseDocumentCards } from "../../shared/warehouse/WarehouseDocumentCards";
 import { WarehouseItemIdentity } from "../../shared/warehouse/WarehouseItemIdentity";
+import { WarehouseItemPhoto } from "../../shared/warehouse/WarehouseItemPhoto";
 import { formatStockQuantity, storagePlacesLabel } from "./stock-page.utils";
+
 export function WarehouseStockCards({
   rows,
   disabled,
@@ -12,51 +13,44 @@ export function WarehouseStockCards({
   disabled: boolean;
   onOpen: (row: StockPosition) => void;
 }) {
-  const gridWindow = useWindowedGrid(rows.length);
   return (
-    <div
-      ref={gridWindow.gridRef}
-      className="stock-cards"
-      role="list"
-      aria-label="Остатки"
-    >
-      {gridWindow.before > 0 && (
-        <div aria-hidden="true" style={{ height: gridWindow.before }} />
+    <WarehouseDocumentCards
+      label="Остатки"
+      items={rows}
+      disabled={disabled}
+      onOpen={(id) => {
+        const row = rows.find((item) => item.id === id);
+        if (row) onOpen(row);
+      }}
+      getClassName={() => "stock-position-card"}
+      document={(row) => (
+        <span className="stock-card-heading">
+          {row.item.photo && <WarehouseItemPhoto item={row.item} />}
+          <WarehouseItemIdentity
+            name={row.item.name}
+            article={row.item.article === row.item.name ? null : row.item.article}
+          />
+        </span>
       )}
-      {rows.slice(gridWindow.start, gridWindow.end).map((row, index) => (
-        <article
-          key={row.id}
-          data-grid-index={gridWindow.start + index}
-          role="listitem"
-          className="stock-card"
-        >
-          <div className="stock-detail-heading">
-            <WarehouseItemPhoto item={row.item} />
-            <WarehouseItemIdentity
-              name={row.item.name}
-              article={row.item.article}
-            />
-          </div>
-          <strong>
-            {formatStockQuantity(row.quantity)} {row.item.unit}
-          </strong>
-          <p>Склад: {row.warehouse.name}</p>
-          <button
-            type="button"
-            className="admin-secondary-button"
-            disabled={disabled}
-            onClick={() => onOpen(row)}
-          >
+      warehouse={(row) => (
+        <>
+          <span>{row.warehouse.name}</span>
+          <span>
             {row.locationsCount <= 1
-              ? (row.locationsPreview[0]?.location.name ?? "Размещение")
+              ? (row.locationsPreview[0]?.location.name ??
+                "Нет положительного остатка")
               : storagePlacesLabel(row.locationsCount)}
-          </button>
-          {!row.item.isActive && <small>Номенклатура неактивна</small>}
-        </article>
-      ))}
-      {gridWindow.after > 0 && (
-        <div aria-hidden="true" style={{ height: gridWindow.after }} />
+          </span>
+          {!row.item.isActive && (
+            <span>Номенклатура неактивна</span>
+          )}
+        </>
       )}
-    </div>
+      metric={(row) => (
+        <strong>
+          {formatStockQuantity(row.quantity)} {row.item.unit}
+        </strong>
+      )}
+    />
   );
 }

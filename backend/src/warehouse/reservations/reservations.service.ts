@@ -9,6 +9,7 @@ import { WAREHOUSE_PERMISSIONS } from '../warehouse.permissions';
 import { WarehouseReservationManager } from './reservation-manager.service';
 import { assertReservationAccess } from './reservations-access';
 import { readReservation } from './reservations.dto';
+import { assertOutsideAssembly } from './reservation-assembly';
 import {
   parseCoverage,
   parseDemandIncrease,
@@ -235,6 +236,7 @@ async function assertActivePlacement(
     locationIds: [locationId],
     balances,
   } = await lockStockBalances(tx, item, [location]);
+  await assertOutsideAssembly(tx, [locationId]);
   const balance = balances.get(locationId);
   const itemRow =
     balance?.item ??

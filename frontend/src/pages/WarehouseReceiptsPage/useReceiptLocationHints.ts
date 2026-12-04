@@ -10,7 +10,7 @@ import {
 import type { StorageLocation } from "../../shared/api/storage-locations-api";
 
 export function placementLocationOptions(
-  locations: Pick<StorageLocation, "id" | "name">[],
+  locations: Pick<StorageLocation, "id" | "name" | "purpose">[],
   balances: StockDistribution["locations"],
   unit: string,
 ) {
@@ -18,6 +18,7 @@ export function placementLocationOptions(
     balances.map((entry) => [entry.location.id, entry.quantity]),
   );
   return locations
+    .filter(({ purpose }) => purpose !== "ASSEMBLY")
     .map((location) => {
       const quantity = quantities.get(location.id) ?? "0";
       return { location, quantity, millis: quantityMillis(quantity) ?? 0n };

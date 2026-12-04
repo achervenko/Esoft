@@ -75,9 +75,19 @@ export async function verifyMixedConsolidation(
           },
         ],
       });
-      assert.equal(failed.code, "WAREHOUSE_TRANSFER_RESERVATION_INVALID");
+      assert.equal(failed.code, "WAREHOUSE_CONSOLIDATION_CONTENTS_CHANGED");
       assert.deepEqual(await f.state(), before);
 
+      const newSource = await c.prisma.warehouseStorageLocation.create({
+        data: { warehouseId: c.a.warehouseId, name: randomUUID() },
+      });
+      await c.receive(newSource, "1", f.itemId);
+      const stale = await request("POST", path, 409, payload);
+      assert.equal(stale.code, "WAREHOUSE_CONSOLIDATION_CONTENTS_CHANGED");
+      assert.equal((await f.state()).transfers, 0);
+      await c.transaction((tx) =>
+        c.stock.issueStock(tx, f.itemId, c.loc(newSource), "1"),
+      );
       const result = await request("POST", path, 201, payload);
       assert.equal(result.ids.length, 2);
       const after = await f.state();

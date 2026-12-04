@@ -54,6 +54,7 @@ export function useWarehouseStock(enabled: boolean) {
     list,
     search,
     setSearch,
+    settledSearch,
     warehouseId,
     locationId,
     quantityState,

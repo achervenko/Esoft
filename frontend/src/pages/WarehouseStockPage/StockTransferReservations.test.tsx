@@ -92,6 +92,7 @@ it("restores the selected reserved row and exact request after a lost response",
       ),
     );
   const options = {
+    actorId: "test-actor",
     data,
     source,
     reservationId: "first",

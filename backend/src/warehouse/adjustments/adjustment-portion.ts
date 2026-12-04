@@ -54,12 +54,18 @@ export async function resolveShortageAllocations(
   input: AdjustmentInput,
   before: Prisma.Decimal,
 ) {
-  if (!input.shortageAllocations) return [];
-  if (input.mode !== 'ACTUAL' || !before.gt(input.actualQuantity))
-    throw new ConflictException({
-      code: 'WAREHOUSE_ADJUSTMENT_SHORTAGE_INVALID',
-      message: 'Распределение по резервам допустимо только при недостаче.',
-    });
+  if (
+    input.mode !== 'ACTUAL' ||
+    input.portion ||
+    !before.gt(input.actualQuantity)
+  ) {
+    if (input.shortageAllocations)
+      throw new ConflictException({
+        code: 'WAREHOUSE_ADJUSTMENT_SHORTAGE_INVALID',
+        message: 'Распределение по резервам допустимо только при недостаче.',
+      });
+    return [];
+  }
   const allocations = await tx.warehouseReservationAllocation.findMany({
     where: {
       locationId: BigInt(input.locationId),
@@ -76,17 +82,18 @@ export async function resolveShortageAllocations(
     new Prisma.Decimal(0),
   );
   const required = Prisma.Decimal.max(0, covered.minus(input.actualQuantity));
-  const total = input.shortageAllocations.reduce(
+  const snapshot = input.shortageAllocations ?? [];
+  const total = snapshot.reduce(
     (sum, row) => sum.plus(row.quantity),
     new Prisma.Decimal(0),
   );
   const byId = new Map(allocations.map((row) => [row.reservationId, row]));
-  const resolved = input.shortageAllocations.map((row) => ({
+  const resolved = snapshot.map((row) => ({
     row,
     allocation: byId.get(row.reservationId),
   }));
   if (
-    total.lt(required) ||
+    snapshot.length !== allocations.length ||
     resolved.some(
       ({ row, allocation }) =>
         !allocation ||
@@ -99,8 +106,15 @@ export async function resolveShortageAllocations(
       message:
         'Распределение недостачи не соответствует текущим резервам. Обновите данные.',
     });
+  if (!total.eq(required) || total.gt(before.minus(input.actualQuantity)))
+    throw new ConflictException({
+      code: 'WAREHOUSE_ADJUSTMENT_SHORTAGE_INVALID',
+      message:
+        'Снимите обеспечение ровно на количество, которого не хватает после учёта свободного остатка.',
+    });
   // Reservation locks are acquired in order ID order for the same item.
   return resolved
+    .filter(({ row }) => row.quantity !== '0')
     .sort((a, b) =>
       a.allocation!.reservation.orderId.localeCompare(
         b.allocation!.reservation.orderId,

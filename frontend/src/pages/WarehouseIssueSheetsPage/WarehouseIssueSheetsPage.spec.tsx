@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { issueSheetsApi } from "../../shared/api/warehouse-issue-sheets-api";
@@ -242,101 +243,120 @@ it("does not fetch sheets without permission", () => {
   expect(issueSheetsApi.list).not.toHaveBeenCalled();
 });
 
-it("shows document positions and returns to the list", async () => {
-  vi.mocked(issueSheetsApi.get).mockResolvedValue({
-    id: "1",
-    warehouseId: "2",
-    externalId: "1c",
-    name: "ЛС-177",
-    status: "IN_PROGRESS",
-    createdAt: "2026-12-03T10:00:00Z",
-    hasSourceConflict: false,
-    sourceWarning: null,
-  });
-  const line = {
-    id: "1",
-    itemId: null,
-    matchingStatus: "UNMATCHED" as const,
-    kitLineId: null,
-    sourceAssembly: null,
-    sourceName: "Подшипник",
-    sourceArticle: "6204",
-    unitSnapshot: "шт",
-    requiredQuantity: "4",
-    pickedQuantity: "0",
-    issuedQuantity: "0",
-    remainingToPick: "2",
-    error: null,
-    orderError: null,
-  };
-  vi.mocked(issueSheetsApi.lines).mockResolvedValue([
-    line,
-    {
-      ...line,
-      id: "2",
-      sourceName: "Комплект",
-      sourceAssembly: {},
-      requiredQuantity: "3",
-    },
-    {
-      ...line,
-      id: "3",
-      sourceName: "Компонент",
-      kitLineId: "2",
-      requiredQuantity: "6",
-      pickedQuantity: "5",
-      remainingToPick: "1",
-    },
-  ]);
-  vi.mocked(warehousesApi.list).mockResolvedValue({
-    items: [{ id: "2", name: "Склад запчастей", isActive: true }],
-    total: 1,
-    page: 1,
-    limit: 100,
-  });
-  render(
-    <ChakraProvider value={defaultSystem}>
-      <WarehouseIssueSheetsPage userPermissions={permissions} sheetId="1" />
-    </ChakraProvider>,
-  );
-  expect(await screen.findByText("Подшипник")).toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Информация о листе сборки" }),
-  );
-  expect(await screen.findByText(/Склад запчастей/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
-  expect(screen.getByText("1 / 2")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Сопоставить" }));
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать подшипник" }));
-  const [unmatched, kit, component] = await issueSheetsApi.lines(
-    "1",
-    new AbortController().signal,
-  );
-  vi.mocked(issueSheetsApi.lines).mockResolvedValue([
-    { ...unmatched, itemId: "42", matchingStatus: "MATCHED" },
-    kit,
-    component,
-  ]);
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-  await waitFor(() =>
-    expect(issueSheetsApi.matchLine).toHaveBeenCalledWith("1", line, "42"),
-  );
-  expect(await screen.findByText("Подшипник")).toBeInTheDocument();
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Сопоставить" })).toBeNull(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Далее" }));
-  expect(screen.getByText("Компонент")).toBeInTheDocument();
-  expect(screen.getByText("Входит в комплект «Комплект»")).toBeInTheDocument();
-  expect(screen.getByText("В одном комплекте")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Итоги →" }));
-  expect(screen.getByText(/Полных комплектов 2 из 3/)).toBeInTheDocument();
-  expect(screen.getByText(/Недобор 1 шт/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Завершить и выдать" }));
-  await waitFor(() => {
-    expect(issueSheetsApi.finalize).toHaveBeenCalledWith("1");
-    expect(screen.queryByRole("dialog", { name: "Итоги сборки" })).toBeNull();
-  });
-  fireEvent.click(screen.getByRole("button", { name: "← Назад" }));
-  expect(window.location.hash).toBe("#/warehouse/issue-sheets");
-});
+it.each([null, "inactive-card"])(
+  "matches an unavailable position (%s) and returns to the list",
+  async (itemId) => {
+    vi.mocked(issueSheetsApi.get).mockResolvedValue({
+      id: "1",
+      warehouseId: "2",
+      externalId: "1c",
+      name: "ЛС-177",
+      status: "IN_PROGRESS",
+      createdAt: "2026-12-03T10:00:00Z",
+      hasSourceConflict: false,
+      sourceWarning: null,
+    });
+    const line = {
+      id: "1",
+      itemId,
+      matchingStatus: "UNMATCHED" as const,
+      kitLineId: null,
+      sourceAssembly: null,
+      sourceName: "Подшипник",
+      sourceArticle: "6204",
+      unitSnapshot: "шт",
+      requiredQuantity: "4",
+      pickedQuantity: "0",
+      issuedQuantity: "0",
+      remainingToPick: "2",
+      error: "Номенклатура отключена. Выберите активную карточку.",
+      orderError: null,
+    };
+    vi.mocked(issueSheetsApi.lines).mockResolvedValue([
+      line,
+      {
+        ...line,
+        id: "2",
+        sourceName: "Комплект",
+        sourceAssembly: {},
+        requiredQuantity: "3",
+      },
+      {
+        ...line,
+        id: "3",
+        sourceName: "Компонент",
+        kitLineId: "2",
+        requiredQuantity: "6",
+        pickedQuantity: "5",
+        remainingToPick: "1",
+      },
+    ]);
+    vi.mocked(warehousesApi.list).mockResolvedValue({
+      items: [{ id: "2", name: "Склад запчастей", isActive: true }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <WarehouseIssueSheetsPage userPermissions={permissions} sheetId="1" />
+      </ChakraProvider>,
+    );
+    expect(await screen.findByText("Подшипник")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Информация о листе сборки" }),
+    );
+    expect(await screen.findByText(/Склад запчастей/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.getByText(/Номенклатура отключена/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Сопоставить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать подшипник" }));
+    const [unmatched, kit, component] = await issueSheetsApi.lines(
+      "1",
+      new AbortController().signal,
+    );
+    vi.mocked(issueSheetsApi.lines).mockResolvedValue([
+      { ...unmatched, itemId: "42", matchingStatus: "MATCHED", error: null },
+      kit,
+      component,
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(issueSheetsApi.matchLine).toHaveBeenCalledWith("1", line, "42"),
+    );
+    expect(await screen.findByText("Подшипник")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Сопоставить" })).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Далее" }));
+    expect(screen.getByText("Компонент")).toBeInTheDocument();
+    expect(
+      screen.getByText("Входит в комплект «Комплект»"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("В одном комплекте")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Итоги →" }));
+    expect(screen.getByText(/Полных комплектов 2 из 3/)).toBeInTheDocument();
+    const totals = within(screen.getByRole("dialog", { name: "Итоги сборки" }));
+    const missing = within(totals.getByText("Подшипник").closest("li")!);
+    expect(missing.queryByText("Собрано", { exact: true })).toBeNull();
+    expect(missing.getByText("Недобор 4 шт")).toHaveClass(
+      "status-badge--danger",
+    );
+    const partial = within(totals.getByText("Компонент").closest("li")!);
+    expect(partial.getByText("Недобор 1 шт")).toHaveClass(
+      "status-badge--warning",
+    );
+    fireEvent.click(
+      partial.getByRole("button", { name: "Подробнее о недоборе: Компонент" }),
+    );
+    expect(await screen.findByText("Собрано 5 шт")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Завершить и выдать" }));
+    await waitFor(() => {
+      expect(issueSheetsApi.finalize).toHaveBeenCalledWith("1");
+      expect(screen.queryByRole("dialog", { name: "Итоги сборки" })).toBeNull();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "← Назад" }));
+    expect(window.location.hash).toBe("#/warehouse/issue-sheets");
+  },
+);

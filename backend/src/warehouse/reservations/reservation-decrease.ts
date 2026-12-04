@@ -14,6 +14,7 @@ import {
 } from './reservation-common';
 import { stockId, stockQuantity } from '../stock/stock.validation';
 import { CLOSED_ORDER_STATUS } from '../../orders/orders.constants';
+import { assertOutsideAssembly } from './reservation-assembly';
 
 export type DecreaseReservationInput = {
   reservationId: string;
@@ -86,6 +87,7 @@ export async function decreaseReservation(
     where: { id },
     include: { allocations: { orderBy: { locationId: 'asc' } } },
   });
+  if (quantities.size) await assertOutsideAssembly(tx, [...quantities.keys()]);
   if (
     input.expectedQuantity !== undefined &&
     !current.quantity.eq(input.expectedQuantity)

@@ -130,6 +130,11 @@ export class WarehouseReceiptPlacementsService {
             'WAREHOUSE_RECEIPT_INACTIVE_REFERENCE',
             'Товар или место неактивны.',
           );
+        if (location.purpose === 'ASSEMBLY')
+          receiptConflict(
+            'WAREHOUSE_RECEIPT_ASSEMBLY_LOCATION',
+            'Для размещения прихода выберите обычную полку.',
+          );
         if (location.warehouseId !== receipt.warehouseId)
           receiptConflict(
             'WAREHOUSE_RECEIPT_LOCATION_MISMATCH',

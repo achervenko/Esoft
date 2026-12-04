@@ -7,13 +7,14 @@ export const stockPairKey = (row: StockPair) =>
 export function stockQuantityDto(
   quantity: Prisma.Decimal,
   reservedQuantity = new Prisma.Decimal(0),
+  purpose?: 'STANDARD' | 'ASSEMBLY',
 ) {
   return {
     reservedQuantity: reservedQuantity.toString(),
-    freeQuantity: Prisma.Decimal.max(
-      0,
-      quantity.minus(reservedQuantity),
-    ).toString(),
+    freeQuantity:
+      purpose === 'ASSEMBLY'
+        ? '0'
+        : Prisma.Decimal.max(0, quantity.minus(reservedQuantity)).toString(),
     reservationMismatch: reservedQuantity.gt(quantity),
   };
 }
@@ -78,7 +79,8 @@ export async function readStockGroupQuantities(
     SELECT s.item_id, s.warehouse_id,
       COALESCE(SUM(b.quantity),0) AS quantity,
       COALESCE(SUM(a.quantity),0) AS reserved,
-      COALESCE(SUM(GREATEST(b.quantity - COALESCE(a.quantity,0),0)),0) AS free,
+      COALESCE(SUM(GREATEST(b.quantity - COALESCE(a.quantity,0),0))
+        FILTER (WHERE l.purpose <> 'ASSEMBLY'),0) AS free,
       COALESCE(BOOL_OR(a.quantity > b.quantity),false) AS mismatch
     FROM selected s
     LEFT JOIN (warehouse_balances b JOIN warehouse_storage_locations l ON l.id=b.storage_location_id)

@@ -58,6 +58,82 @@ export async function verifyReservationApi(c, t) {
     await verifyApiHistory(c, t, context, id);
     await verifyReservationOrdersApi(c, t, context);
     await t.test(
+      "assembly reservations require returning stock through the issue sheet",
+      async () => {
+        const { warehouseId } =
+          await c.prisma.warehouseStorageLocation.findUniqueOrThrow({
+            where: { id: BigInt(input.locationId) },
+          });
+        const assembly = await c.prisma.warehouseStorageLocation.create({
+          data: { warehouseId, name: "Сборка", purpose: "ASSEMBLY" },
+        });
+        const locationId = String(assembly.id);
+        const order = await createOrder("assembly-reserve");
+        await c.receive(c.a, "5");
+        const created = await request("POST", "", 201, {
+          ...input,
+          orderId: order.id,
+        });
+        await c.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT set_config('esoft.assembly_operation', 'on', true)`;
+          await tx.warehouseBalance.create({
+            data: {
+              itemId: BigInt(c.id),
+              storageLocationId: assembly.id,
+              quantity: "1",
+            },
+          });
+          await tx.warehouseReservationAllocation.updateMany({
+            where: {
+              reservationId: created.id,
+              locationId: BigInt(input.locationId),
+            },
+            data: { quantity: "2" },
+          });
+          await tx.warehouseReservationAllocation.create({
+            data: {
+              id: randomUUID(),
+              reservationId: created.id,
+              locationId: assembly.id,
+              quantity: "1",
+            },
+          });
+        });
+        const path = `/${created.id}`;
+        const before = await request("GET", path, 200);
+        const placement = {
+          locationId,
+          quantity: "1",
+          comment: "Проверка сборки",
+        };
+        for (const [endpoint, body] of [
+          ["", { ...input, orderId: order.id, locationId }],
+          [`${path}/coverage/reduce`, placement],
+          [`${path}/coverage/restore`, placement],
+          [
+            `${path}/decrease`,
+            {
+              comment: placement.comment,
+              deficitQuantity: "0",
+              allocations: [
+                { locationId: input.locationId, quantity: "1" },
+                { locationId, quantity: "1" },
+              ],
+            },
+          ],
+        ]) {
+          const result = await request("POST", endpoint, 409, body);
+          assert.equal(result.code, "WAREHOUSE_RESERVATION_ASSEMBLY_LOCATION");
+        }
+        assert.deepEqual(await request("GET", path, 200), before);
+        const updated = await request("POST", `${path}/coverage/reduce`, 201, {
+          ...placement,
+          locationId: input.locationId,
+        });
+        assert.equal(updated.coveredQuantity, "2");
+      },
+    );
+    await t.test(
       "reserves with partial or zero coverage and replays a concurrent create once",
       async () => {
         const order = await createOrder("manual-deficit");

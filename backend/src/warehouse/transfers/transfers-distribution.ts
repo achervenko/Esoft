@@ -41,7 +41,13 @@ export async function applyTransferDistribution(
       input.toLocationId,
       distribution.freeQuantity,
     );
-  for (const row of distribution.reservations)
+  const byId = new Map(reservations.map((row) => [row.id, row]));
+  const ordered = [...distribution.reservations].sort((a, b) =>
+    byId
+      .get(a.reservationId)!
+      .orderId.localeCompare(byId.get(b.reservationId)!.orderId),
+  );
+  for (const row of ordered)
     await moveReservation(
       audit,
       stock,

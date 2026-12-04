@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { createReservationFixture } from "../warehouse-reservation-fixture.mjs";
 import { code } from "./adjustments-test-context.mjs";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+
+const require = createRequire(import.meta.url);
 
 export async function verify(run) {
   await run(
@@ -46,7 +50,7 @@ export async function verify(run) {
       });
       await assert.rejects(
         adjustments.adjustStock(actual, admin.id),
-        code("WAREHOUSE_STOCK_RESERVED"),
+        code("WAREHOUSE_ADJUSTMENT_STALE_PORTION"),
       );
       const concurrent = await request({ quantity: "3" });
       const [writeOff, increase] = await Promise.allSettled([
@@ -198,8 +202,8 @@ export async function verify(run) {
         expectedQuantity: before,
         actualQuantity: "14",
         shortageAllocations: [
-          { reservationId: a.id, expectedQuantity: "10", quantity: "2" },
-          { reservationId: b.id, expectedQuantity: "7", quantity: "2" },
+          { reservationId: a.id, expectedQuantity: "10", quantity: "3" },
+          { reservationId: b.id, expectedQuantity: "7", quantity: "0" },
         ],
       });
       const state = async () => {
@@ -245,20 +249,129 @@ export async function verify(run) {
       ]);
       assert.equal(await prisma.warehouseStockAdjustment.count(), 0);
 
-      const applied = await adjustments.adjustStock(payload, admin.id);
+      await assert.rejects(
+        adjustments.adjustStock(
+          {
+            ...payload,
+            shortageAllocations: [
+              { ...payload.shortageAllocations[0], quantity: "10" },
+              payload.shortageAllocations[1],
+            ],
+          },
+          admin.id,
+        ),
+        code("WAREHOUSE_ADJUSTMENT_SHORTAGE_INVALID"),
+      );
+      const unchanged = { reservationId: b.id, locationId: location.id };
+      await prisma.warehouseReservationAllocation.updateMany({
+        where: unchanged,
+        data: { quantity: "6" },
+      });
+      await assert.rejects(
+        adjustments.adjustStock(payload, admin.id),
+        code("WAREHOUSE_ADJUSTMENT_STALE_PORTION"),
+      );
+      assert.equal(await quantity(), before);
+      assert.deepEqual(await state(), [
+        ["10", "10"],
+        ["7", "6"],
+      ]);
+      await prisma.warehouseReservationAllocation.updateMany({
+        where: unchanged,
+        data: { quantity: "7" },
+      });
+      const {
+        WarehouseTransfersService,
+      } = require("../../../../backend/dist/src/warehouse/transfers/transfers.service.js");
+      const {
+        WarehouseTransfersQueryService,
+      } = require("../../../../backend/dist/src/warehouse/transfers/transfers-query.service.js");
+      const transfers = new WarehouseTransfersService(
+        prisma,
+        c.stock,
+        c.audit,
+        new WarehouseTransfersQueryService(prisma),
+      );
+      const source = await prisma.warehouseStorageLocation.create({
+        data: { warehouseId: location.warehouseId, name: "Parallel source" },
+      });
+      const destination = await prisma.warehouseStorageLocation.create({
+        data: {
+          warehouseId: location.warehouseId,
+          name: "Parallel destination",
+        },
+      });
+      await prisma.$transaction(async (tx) => {
+        const context = { tx, actorUserId: admin.id };
+        await c.stock.receiveStock(
+          context,
+          String(item.id),
+          String(source.id),
+          "2",
+        );
+        for (const order of [first, second])
+          await manager.reserve(context, {
+            itemId: String(item.id),
+            orderId: order.id,
+            locationId: String(source.id),
+            quantity: "1",
+          });
+      });
+      // Both commands change the same orders but have disjoint location locks.
+      const [applied, moved] = await Promise.all([
+        adjustments.adjustStock(
+          {
+            ...payload,
+            shortageAllocations: [
+              { ...payload.shortageAllocations[0], quantity: "2" },
+              { ...payload.shortageAllocations[1], quantity: "1" },
+            ],
+          },
+          admin.id,
+        ),
+        transfers.create(
+          {
+            itemId: String(item.id),
+            fromLocationId: String(source.id),
+            toLocationId: String(destination.id),
+            requestKey: randomUUID(),
+            quantity: "2",
+            distribution: {
+              freeQuantity: "0",
+              reservations: [a, b].map(({ id }) => ({
+                reservationId: id,
+                quantity: "1",
+              })),
+            },
+          },
+          admin.id,
+        ),
+      ]);
+      assert.equal(moved.quantity, "2");
       const replay = await adjustments.adjustStock(
         {
           ...payload,
-          shortageAllocations: [...payload.shortageAllocations].reverse(),
+          shortageAllocations: [
+            { ...payload.shortageAllocations[1], quantity: "1" },
+            { ...payload.shortageAllocations[0], quantity: "2" },
+          ],
         },
         admin.id,
       );
       assert.deepEqual(replay, applied);
       assert.equal(await quantity(), "14");
-      assert.deepEqual(await state(), [
-        ["10", "8"],
-        ["7", "5"],
-      ]);
+      const covered = await prisma.warehouseReservationAllocation.findMany({
+        where: { locationId: location.id, reservationId: { in: [a.id, b.id] } },
+      });
+      assert.deepEqual(
+        Object.fromEntries(
+          covered.map((row) => [row.reservationId, row.quantity.toString()]),
+        ),
+        {
+          [a.id]: "8",
+          [b.id]: "6",
+        },
+      );
       assert.equal(await prisma.warehouseStockAdjustment.count(), 1);
     },
   );

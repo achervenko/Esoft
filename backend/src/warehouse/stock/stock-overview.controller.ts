@@ -26,6 +26,16 @@ export class WarehouseStockOverviewController {
   list(@Query() query: unknown) {
     return this.overview.list(query);
   }
+  @Get('locations')
+  @RequirePermission(WAREHOUSE_PERMISSIONS.STOCK_READ)
+  stockLocations(@Query() query: unknown) {
+    return this.overview.listStockLocations(query);
+  }
+  @Get('locations/:id')
+  @RequirePermission(WAREHOUSE_PERMISSIONS.STOCK_READ)
+  stockLocation(@Param('id') id: string, @Query() query: unknown) {
+    return this.overview.readStockLocation(id, query);
+  }
   @Get('items/:itemId/warehouses/:warehouseId')
   @RequirePermission(WAREHOUSE_PERMISSIONS.STOCK_READ)
   distribution(

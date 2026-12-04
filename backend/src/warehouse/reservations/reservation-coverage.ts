@@ -7,6 +7,7 @@ import {
   lockStockBalances,
 } from '../stock/stock-locks';
 import { stockId, stockQuantity } from '../stock/stock.validation';
+import { assertOutsideAssembly } from './reservation-assembly';
 import {
   assertReadCommitted,
   lockReservation,
@@ -52,6 +53,7 @@ export async function changeReservationCoverage(
   const { balances } = await lockStockBalances(tx, itemId.toString(), [
     input.locationId,
   ]);
+  await assertOutsideAssembly(tx, [locationId]);
   await lockReservation(tx, orderId, itemId);
   const { allocations, ...reservation } =
     await tx.warehouseReservation.findUniqueOrThrow({

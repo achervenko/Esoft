@@ -120,24 +120,25 @@ export function useStockAdjustmentForm(
     (sum, row) => sum + (row.remaining ?? 0n),
     0n,
   );
+  const reservedBefore = allocations.reduce(
+    (sum, row) => sum + (quantityMillis(row.quantity) ?? 0n),
+    0n,
+  );
+  const requiredReduction =
+    amount !== null && reservedBefore > amount ? reservedBefore - amount : 0n;
   const allocationValid =
     allocations.every((row) => row.remaining !== null && row.reduction >= 0n) &&
-    (amount === null || reservedAfter <= amount);
+    reservedBefore - reservedAfter === requiredReduction &&
+    (delta >= 0n || requiredReduction <= -delta);
   const freeAfter =
     allocations.length && amount !== null && allocationValid
       ? quantityString(amount - reservedAfter)
       : null;
-  const reductions = allocations.flatMap((row) =>
-    row.reduction > 0n
-      ? [
-          {
-            reservationId: row.reservationId,
-            expectedQuantity: row.quantity,
-            quantity: quantityString(row.reduction),
-          },
-        ]
-      : [],
-  );
+  const reductions = allocations.map((row) => ({
+    reservationId: row.reservationId,
+    expectedQuantity: row.quantity,
+    quantity: quantityString(row.reduction),
+  }));
   const locked = saving || uploading || !!pending;
   const onSavingChange = actual?.onSavingChange;
   useEffect(() => {

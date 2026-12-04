@@ -67,7 +67,7 @@ export class WarehouseTransfersService {
         code: 'FORBIDDEN',
         message: 'Недостаточно прав для перемещения.',
       });
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['warehouse:transfer', actor, input.requestKey])},0))`;
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['warehouse:transfer', actor, input.requestKey])},0))`;
     const previous = await tx.warehouseTransfer.findUnique({
       where: {
         createdByUserId_requestKey: {

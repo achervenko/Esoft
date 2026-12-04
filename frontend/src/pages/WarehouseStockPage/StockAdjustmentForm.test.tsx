@@ -293,8 +293,12 @@ it("counts the whole location and submits one adjustment with the chosen reserve
   fireEvent.change(screen.getByLabelText("Оставить в резерве заказа 102"), {
     target: { value: "2" },
   });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Оставить в резерве заказа 102"), {
+    target: { value: "3" },
+  });
   expect(
-    screen.getByText("Свободный остаток после пересчёта: 1 шт"),
+    screen.getByText("Свободный остаток после пересчёта: 0 шт"),
   ).toBeVisible();
   fireEvent.click(save);
   await waitFor(() => expect(warehouseStockApi.adjust).toHaveBeenCalledOnce());
@@ -304,7 +308,7 @@ it("counts the whole location and submits one adjustment with the chosen reserve
       actualQuantity: "6",
       shortageAllocations: [
         { reservationId: first, expectedQuantity: "4", quantity: "1" },
-        { reservationId: second, expectedQuantity: "3", quantity: "1" },
+        { reservationId: second, expectedQuantity: "3", quantity: "0" },
       ],
     }),
   );

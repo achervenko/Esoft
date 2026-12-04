@@ -1,0 +1,62 @@
+.stock-location-results {
+  display: grid;
+  gap: 24px;
+}
+
+.stock-results.stock-location-results .data-table {
+  min-width: 0;
+}
+
+.stock-location-group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stock-location-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #f2f4f7;
+  color: #15171c;
+  font-size: 16px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.stock-location-group h2 svg {
+  flex-shrink: 0;
+}
+
+.stock-location-modal .data-table {
+  overflow-wrap: anywhere;
+}
+
+.stock-location-modal .stock-transfer-action-column {
+  white-space: normal;
+}
+.stock-location-open-cell {
+  width: 1%;
+  text-align: right;
+}
+
+.stock-location-open {
+  display: inline-grid;
+  place-items: center;
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted, #697386);
+  cursor: pointer;
+}
+
+.stock-location-open:focus-visible {
+  outline: 2px solid currentColor;
+}

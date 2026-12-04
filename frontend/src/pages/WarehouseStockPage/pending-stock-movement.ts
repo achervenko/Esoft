@@ -6,7 +6,8 @@ import {
   type StockConsolidationInput,
 } from "../../shared/api/warehouse-stock-api";
 import type { StockDistributionSource } from "./StockDistributionTable";
-const key = "warehouse:pending-movement";
+const legacyKey = "warehouse:pending-movement";
+const keyFor = (actorId: string) => `${legacyKey}:${actorId}`;
 type Common = {
   data: StockDistribution;
   warehouseId: string;
@@ -21,7 +22,7 @@ export type PendingStockMovement = Common &
       }
     | { kind: "consolidation"; input: StockConsolidationInput }
   );
-export function readPendingStockMovement(): PendingStockMovement | null {
+function readRecord(key: string): PendingStockMovement | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
     return saved &&
@@ -35,25 +36,41 @@ export function readPendingStockMovement(): PendingStockMovement | null {
     return null;
   }
 }
-export async function persistStockMovement(record: PendingStockMovement) {
+export function readPendingStockMovement(actorId?: string | null) {
+  if (!actorId) return null;
+  const saved = readRecord(keyFor(actorId)) ?? readRecord(legacyKey);
+  return saved?.actorId === actorId ? saved : null;
+}
+export async function persistStockMovement(
+  record: PendingStockMovement,
+  expectedActorId?: string | null,
+) {
   const actorId = await warehouseStockApi.currentUserId();
-  const previous = readPendingStockMovement();
+  const previous = readPendingStockMovement(actorId);
   if (
-    previous &&
-    (previous.input.requestKey !== record.input.requestKey ||
-      previous.actorId !== actorId)
+    !actorId ||
+    (expectedActorId && expectedActorId !== actorId) ||
+    (previous && previous.input.requestKey !== record.input.requestKey)
   )
     throw new Error(
       "Сначала подтвердите предыдущее перемещение под тем же пользователем.",
     );
-  sessionStorage.setItem(key, JSON.stringify({ ...record, actorId }));
+  sessionStorage.setItem(
+    keyFor(actorId),
+    JSON.stringify({ ...record, actorId }),
+  );
+  if (readRecord(legacyKey)?.actorId === actorId)
+    sessionStorage.removeItem(legacyKey);
+  return actorId;
 }
-export function clearPendingStockMovement(requestKey: string) {
-  if (readPendingStockMovement()?.input.requestKey === requestKey)
-    sessionStorage.removeItem(key);
+export function clearPendingStockMovement(requestKey: string, actorId: string) {
+  if (readPendingStockMovement(actorId)?.input.requestKey === requestKey)
+    sessionStorage.removeItem(keyFor(actorId));
 }
-export function pendingStockPosition(): StockPosition | null {
-  const saved = readPendingStockMovement();
+export function pendingStockPosition(
+  actorId?: string | null,
+): StockPosition | null {
+  const saved = readPendingStockMovement(actorId);
   if (!saved) return null;
   const { data } = saved;
   return {

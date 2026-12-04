@@ -46,6 +46,16 @@ export type StockPage = {
   page: number;
   limit: number;
 };
+export type StockLocation = StorageLocation & {
+  purpose: "STANDARD" | "ASSEMBLY";
+  itemsCount: number;
+};
+export type StockLocationItem = StockReservationQuantities & {
+  id: string;
+  item: Omit<StockItem, "photo">;
+  quantity: string;
+  reservations?: StockDistribution["locations"][number]["reservations"];
+};
 export type StockTransferInput = {
   distribution?: {
     freeQuantity: string;
@@ -92,6 +102,42 @@ export type StockAdjustmentInput = {
   | { type: "SURPLUS"; quantity: string }
 );
 export const warehouseStockApi = {
+  previewLocationTransfer: (id: string, signal?: AbortSignal) =>
+    request<{
+      version: string;
+      items: {
+        id: string;
+        article: string;
+        name: string;
+        unit: string;
+        quantity: string;
+        reservedQuantity: string;
+      }[];
+    }>(`/api/warehouse/transfers/move-location/${id}`, { signal }),
+  moveLocation: (input: {
+    requestKey: string;
+    fromLocationId: string;
+    toLocationId: string;
+    version?: string;
+  }) =>
+    request<{ ids: string[] }>("/api/warehouse/transfers/move-location", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  locationsOverview: (query: URLSearchParams, signal?: AbortSignal) =>
+    request<Omit<StockPage, "items"> & { items: StockLocation[] }>(
+      `/api/warehouse/stock-overview/locations?${query}`,
+      { signal },
+    ),
+  locationContents: (
+    id: string,
+    query: URLSearchParams,
+    signal?: AbortSignal,
+  ) =>
+    request<Omit<StockPage, "items"> & { items: StockLocationItem[] }>(
+      `/api/warehouse/stock-overview/locations/${id}?${query}`,
+      { signal },
+    ),
   balances: (query: URLSearchParams, signal?: AbortSignal) =>
     request<{
       items: {
