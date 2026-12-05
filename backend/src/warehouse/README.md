@@ -9,7 +9,6 @@ Catalog ведёт локальную номенклатуру по текуще
 Административные списания и излишки оформляет [StockAdjustments](adjustments/README.md).
 Задания на выдачу и их исполнение описывает [IssueSheets](issue-sheets/README.md).
 Фактическую выдачу выполняет [Issues](issues/README.md).
-Полноценный модуль проектов и синхронизация с 1С ещё не готовы.
 Сетевая интеграция с 1С, получение событий и документов в компонент не входят.
 Catalog владеет локальными связями номенклатуры с внешними идентификаторами через
 `warehouse_item_external_links`. Отдельный справочник единиц пока не реализуется;
@@ -22,6 +21,7 @@ Catalog владеет локальными связями номенклату�
 `WarehouseModule` подключается только при наличии `warehouse` в
 `database-packages.json`. Иначе код модуля не загружается и маршруты отсутствуют.
 При включении нужны установленные миграции склада и перезапуск backend.
+Пакет `warehouse` требует пакет `orders` версии 1, как указано в его манифесте.
 Зависимости — Prisma и общий аудит ядра, без оборудования и СИЗ.
 Подготовка БД: [WAREHOUSE-DATABASE.md](../../../docs/WAREHOUSE-DATABASE.md).
 
@@ -52,7 +52,7 @@ Endpoints Stock, выдач и административных действий
 СИЗ или чужим профилям.
 Справочник доступен через «Склад → Номенклатура» (`#/warehouse/catalog`);
 frontend использует API этого компонента. Контракт страницы описан в
-[README frontend](../../../../frontend/src/pages/WarehouseCatalogPage/README.md).
+[README frontend](../../../frontend/src/pages/WarehouseCatalogPage/README.md).
 
 ## API
 
@@ -61,6 +61,13 @@ frontend использует API этого компонента. Контра�
 - `POST /api/warehouse/items`: создание активной позиции.
 - `PATCH /api/warehouse/items/:id`: частичное изменение полей.
 - `PATCH /api/warehouse/items/:id/status`: установка `isActive`.
+- `GET/POST /api/warehouse/items/:id/photos`: список и загрузка фото.
+- `GET/DELETE /api/warehouse/items/:id/photos/:fileId`: получение и удаление фото.
+- `PATCH /api/warehouse/items/:id/photos/:fileId/primary`: назначение основного фото.
+
+Список номенклатуры возвращает `primaryPhotoId`, если у товара есть основное
+фото. Фото обрезаются по центру и хранятся в квадратных версиях WebP.
+Правила галереи регистрирует складской модуль, файлы обслуживает общее хранилище.
 
 Физического удаления через API нет.
 
@@ -136,7 +143,7 @@ try {
 }
 ```
 
-Реальная проверка использует временный PostgreSQL с пакетами `core` и `warehouse`,
+Реальная проверка использует временный PostgreSQL с пакетами `core`, `orders` и `warehouse`,
 не подключаясь к рабочей БД. Требования к PostgreSQL описаны в документации пакета.
 
 ## Публичный контракт Catalog для других компонентов

@@ -4,6 +4,7 @@ import { recoverLegacySourceMatches } from './issue-sheets-source-matches';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { parseWarehouseId } from '../catalog/catalog.validation';
+import { WarehouseNotificationsService } from '../warehouse-notifications.service';
 import { sheetConflict, sheetDto } from './issue-sheets.model';
 import {
   assertConflictOwner,
@@ -21,6 +22,7 @@ export class WarehouseIssueSheetConflictService {
   constructor(
     private readonly transactions: WarehouseIssueSheetTransactions,
     private readonly documents: OneCIssueSheetDocumentService,
+    private readonly notifications: WarehouseNotificationsService,
   ) {}
 
   open(value: string, actor: string, revision?: string) {
@@ -90,7 +92,10 @@ export class WarehouseIssueSheetConflictService {
           conflict.sourceSystem,
           actor,
         );
-        if ('sheet' in applied) return applied.sheet;
+        if ('sheet' in applied) {
+          await this.notifications.issueSheetConflict(tx, sheet, false);
+          return applied.sheet;
+        }
         throw new ConflictException({
           code: 'WAREHOUSE_ISSUE_SHEET_RETURN_REQUIRED',
           message: applied.mappingError
@@ -153,6 +158,7 @@ export class WarehouseIssueSheetConflictService {
         revision,
         sheet: sheetDto(updated),
       });
+      await this.notifications.issueSheetConflict(tx, sheet, false);
       return sheetDto(updated);
     });
   }

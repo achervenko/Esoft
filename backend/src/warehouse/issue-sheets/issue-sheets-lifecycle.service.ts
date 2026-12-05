@@ -12,6 +12,7 @@ import {
 } from './issue-sheets-transaction.service';
 import { WarehouseIssueSheetLinesService } from './issue-sheets-lines.service';
 import { parseCreateSheet } from './issue-sheets-lines.validation';
+import { readIssueSheetTotals } from './issue-sheets-totals';
 
 @Injectable()
 export class WarehouseIssueSheetLifecycleService {
@@ -94,13 +95,18 @@ export class WarehouseIssueSheetLifecycleService {
       return sheetDto(updated);
     });
   }
-  finalize(value: string, actor: string) {
+  finalize(value: string, actor: string, version: string) {
     const id = parseWarehouseId(value);
     return this.transactions.run(actor, async (tx) => {
       const sheet = await lockIssueSheet(tx, id);
       assertNoSourceConflict(sheet);
       if (['PROCESSED', 'PROCESSED_WITH_SHORTAGE'].includes(sheet.status))
         return sheetDto(sheet);
+      if ((await readIssueSheetTotals(tx, sheet)).version !== version)
+        sheetConflict(
+          'WAREHOUSE_ISSUE_SHEET_TOTALS_CHANGED',
+          'Состав выдачи изменился. Проверьте обновлённые итоги и подтвердите выдачу заново.',
+        );
       if (!['READY', 'IN_PROGRESS'].includes(sheet.status))
         sheetConflict(
           'WAREHOUSE_ISSUE_SHEET_STATE',

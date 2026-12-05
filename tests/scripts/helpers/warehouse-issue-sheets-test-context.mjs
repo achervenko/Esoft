@@ -53,10 +53,14 @@ export async function createIssueSheetsTestContext(prisma) {
   const { WarehouseReservationManager } = load(
     "warehouse/reservations/reservation-manager.service.js",
   );
+  const { WarehouseIssueSheetReturnService } = load(
+    "warehouse/issue-sheets/issue-sheets-return.service.js",
+  );
+  const reservations = new WarehouseReservationManager(audit, stock);
   const picking = new WarehouseIssueSheetPickingService(
     transactions,
     stock,
-    new WarehouseReservationManager(audit, stock),
+    reservations,
   );
   const makeService = (txs) => {
     const lines = new WarehouseIssueSheetLinesService(txs);
@@ -138,16 +142,17 @@ export async function createIssueSheetsTestContext(prisma) {
       warehouseId: location.warehouseId,
     },
   });
-  const pick = (sheet, line, quantity) =>
+  const pick = (sheet, line, quantity, actorId = actor.id) =>
     picking.pick(
       sheet.id,
       line.id,
       {
         requestKey: randomUUID(),
+        itemId: line.itemId ?? String(item.id),
         fromLocationId: String(location.id),
         quantity,
       },
-      actor.id,
+      actorId,
     );
   const seedHistoricalIssue = (line, quantity) =>
     prisma.$transaction(async (tx) => {
@@ -205,6 +210,12 @@ export async function createIssueSheetsTestContext(prisma) {
     add,
     assembly,
     pick,
+    picking,
+    returns: new WarehouseIssueSheetReturnService(
+      transactions,
+      stock,
+      reservations,
+    ),
     seedHistoricalIssue,
     stockQuantity,
     makeService,

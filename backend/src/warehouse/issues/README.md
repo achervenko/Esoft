@@ -3,6 +3,8 @@
 Issues оформляет фактическое списание одной номенклатуры с одного или нескольких
 полок одного склада. Выдачи по листам создаются при завершении листа сборки.
 Изменение количества выполняется через WarehouseStockService.
+Ручная выдача с полки доступна через API. Отдельной страницы ручной выдачи
+в интерфейсе склада пока нет.
 
 ## API и доступ
 
@@ -12,8 +14,9 @@ Issues оформляет фактическое списание одной н�
   (UUID), `type: MANUAL`, `positions` и необязательный `comment` до 4000 символов.
 - `GET /api/warehouse/issues/available-balances`: `itemId`, необязательные
   `warehouseId` и `includeUnavailable`. Возвращает `{items}` с `balanceId`,
-  `itemId`, `location`, `quantity`; нулевые количества включаются при
-  `includeUnavailable=true`.
+  `itemId`, `location` и физическое `quantity` на обычных полках. Нулевые
+  количества включаются при `includeUnavailable=true`. При проведении
+  ручной выдачи сервер проверяет свободный остаток с учётом резервов.
 - `GET /api/warehouse/issues`: `{items,total,page,limit}`.
 - `GET /api/warehouse/issues/:id`: историческая карточка.
 

@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { OneCIssueSheetDocumentService } from './one-c-issue-sheet-document.service';
 import { OneCIssueSheetSnapshotsService } from './one-c-issue-sheet-snapshots.service';
 import {
@@ -35,6 +35,7 @@ function documentErrorCode(error: unknown) {
 
 @Injectable()
 export class OneCIssueSheetImportService {
+  private readonly logger = new Logger(OneCIssueSheetImportService.name);
   constructor(
     private readonly snapshots: OneCIssueSheetSnapshotsService,
     private readonly document: OneCIssueSheetDocumentService,
@@ -49,73 +50,91 @@ export class OneCIssueSheetImportService {
     onProgress?: (counts: PeriodCounts) => void,
     assertCurrent?: () => Promise<void>,
   ) {
-    const documents = await readOneCDocumentPages(
-      client,
-      period,
-      {
-        resource: 'sheets',
-        timeoutCode: 'ONE_C_ISSUE_SHEETS_TIMEOUT',
-        parse: parseOneCIssueSheetPage,
-      },
-      signal,
-    );
-    const received = await this.snapshots.archive(
-      documents,
-      sourceSystem,
-      actor,
-      signal,
-      assertCurrent,
-    );
     const results: DocumentResult[] = [];
     const counts = {
-      received: documents.length,
+      received: 0,
       processed: 0,
       skipped: 0,
       errors: 0,
     };
-    onProgress?.({ ...counts });
-    for (const document of received) {
-      signal?.throwIfAborted();
-      await assertCurrent?.();
-      signal?.throwIfAborted();
-      const identity = { externalId: document.id, number: document.number };
-      let normalized:
-        ReturnType<typeof parseOneCIssueSheetDocument> | undefined;
-      let errorCode: string | null = null;
-      try {
-        normalized = parseOneCIssueSheetDocument(document.raw);
-        await this.importDocument(normalized, sourceSystem, actor, signal);
-        counts.processed++;
-        results.push({ ...identity, outcome: 'SUCCESS', errorCode: null });
-      } catch (error) {
-        signal?.throwIfAborted();
-        errorCode = documentErrorCode(error);
-        const response =
-          error instanceof HttpException ? error.getResponse() : null;
-        const recorded =
-          response &&
-          typeof response === 'object' &&
-          'recorded' in response &&
-          response.recorded === true;
-        const skipped =
-          errorCode === 'WAREHOUSE_ISSUE_SHEET_WAREHOUSE_UNMAPPED';
-        if (recorded) counts.processed++;
-        else if (skipped) counts.skipped++;
-        else counts.errors++;
-        results.push({
-          ...identity,
-          outcome: recorded ? 'SUCCESS' : skipped ? 'SKIPPED' : 'FAILED',
-          errorCode,
-        });
-      }
-      await this.snapshots.recordResult(
+    try {
+      const documents = await readOneCDocumentPages(
+        client,
+        period,
+        {
+          resource: 'sheets',
+          timeoutCode: 'ONE_C_ISSUE_SHEETS_TIMEOUT',
+          parse: parseOneCIssueSheetPage,
+        },
+        signal,
+      );
+      const received = await this.snapshots.archive(
+        documents,
         sourceSystem,
         actor,
-        document.hash,
-        normalized,
-        errorCode,
+        signal,
+        assertCurrent,
       );
+      counts.received = documents.length;
       onProgress?.({ ...counts });
+      for (const document of received) {
+        signal?.throwIfAborted();
+        await assertCurrent?.();
+        signal?.throwIfAborted();
+        const identity = { externalId: document.id, number: document.number };
+        let normalized:
+          ReturnType<typeof parseOneCIssueSheetDocument> | undefined;
+        let errorCode: string | null = null;
+        try {
+          normalized = parseOneCIssueSheetDocument(document.raw);
+          await this.document.importDocument(
+            normalized,
+            sourceSystem,
+            actor,
+            signal,
+            true,
+          );
+          counts.processed++;
+          results.push({ ...identity, outcome: 'SUCCESS', errorCode: null });
+        } catch (error) {
+          signal?.throwIfAborted();
+          errorCode = documentErrorCode(error);
+          const response =
+            error instanceof HttpException ? error.getResponse() : null;
+          const recorded =
+            response &&
+            typeof response === 'object' &&
+            'recorded' in response &&
+            response.recorded === true;
+          const skipped =
+            errorCode === 'WAREHOUSE_ISSUE_SHEET_WAREHOUSE_UNMAPPED';
+          if (recorded) counts.processed++;
+          else if (skipped) counts.skipped++;
+          else counts.errors++;
+          results.push({
+            ...identity,
+            outcome: recorded ? 'SUCCESS' : skipped ? 'SKIPPED' : 'FAILED',
+            errorCode,
+          });
+        }
+        await this.snapshots.recordResult(
+          sourceSystem,
+          actor,
+          document.hash,
+          normalized,
+          errorCode,
+        );
+        onProgress?.({ ...counts });
+      }
+    } finally {
+      await this.document
+        .publishArrivals(sourceSystem, actor)
+        .catch((error: unknown) =>
+          this.logger.error(
+            'Не удалось опубликовать сводку по загруженным листам сборки.',
+            error,
+          ),
+        );
     }
     signal?.throwIfAborted();
     const outcome: 'SUCCESS' | 'FAILED' | 'PARTIAL_FAILURE' =

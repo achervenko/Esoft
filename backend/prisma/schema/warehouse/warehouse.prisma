@@ -76,6 +76,8 @@ model WarehouseBalance {
 
 
 model WarehouseIssueSheet {
+  // DB-only partial index idx_warehouse_issue_sheets_pending_arrival.
+  pendingArrivalSource String? @map("pending_arrival_source")
   sourceDate String? @map("source_date")
   sourceWarning String? @map("source_warning")
   sourceConflict Json? @map("source_conflict") @db.JsonB

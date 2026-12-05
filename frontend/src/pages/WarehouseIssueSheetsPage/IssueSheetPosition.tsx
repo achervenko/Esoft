@@ -1,4 +1,6 @@
+import type { RunIssueSheetOperation } from "./useIssueSheetOperation";
 import { useState } from "react";
+import { ApiRequestError } from "../../shared/api/api-error";
 import type {
   IssueSheet,
   IssueSheetLine,
@@ -19,6 +21,7 @@ import {
 } from "./issue-sheet-kits";
 export function IssueSheetPosition({
   sheet,
+  runOperation,
   line,
   kit,
   index,
@@ -28,6 +31,7 @@ export function IssueSheetPosition({
   reload,
 }: {
   sheet: IssueSheet;
+  runOperation: RunIssueSheetOperation;
   line: IssueSheetLine;
   kit?: IssueSheetLine;
   index: number;
@@ -37,21 +41,36 @@ export function IssueSheetPosition({
   reload: () => void;
 }) {
   const [matchingLine, setMatchingLine] = useState<IssueSheetLine>();
-  const inactiveMatch =
-    line.error === "Номенклатура отключена. Выберите активную карточку.";
+  const [pickNotice, setPickNotice] = useState<string>();
+  const inactiveError = "Номенклатура отключена. Выберите активную карточку.";
+  const unitError =
+    "Единица измерения отличается. Выберите карточку с единицей из листа 1С.";
+  const storedItemProblem =
+    line.error === inactiveError || line.error === unitError;
+  const itemProblem =
+    line.itemIssue === "INACTIVE"
+      ? inactiveError
+      : line.itemIssue === "UNIT_MISMATCH"
+        ? unitError
+        : undefined;
+  const canReplace =
+    line.matchingStatus === "UNMATCHED" &&
+    (line.itemId === null || storedItemProblem) &&
+    (line.error === null ||
+      storedItemProblem ||
+      line.error === "Номенклатура 1С не сопоставлена.");
   const canMatch =
     canReadCatalog &&
     !refreshing &&
     !sheet.hasSourceConflict &&
     ["DRAFT", "READY", "IN_PROGRESS"].includes(sheet.status) &&
-    (line.itemId === null || inactiveMatch) &&
     line.sourceAssembly === null &&
-    line.matchingStatus === "UNMATCHED" &&
-    (line.error === null ||
-      inactiveMatch ||
-      line.error === "Номенклатура 1С не сопоставлена.") &&
+    (canReplace ||
+      (!!itemProblem && line.matchingStatus === "MATCHED" && !line.error)) &&
     line.pickedQuantity === "0" &&
     line.issuedQuantity === "0";
+  const displayedError =
+    itemProblem || ((!canMatch || storedItemProblem) && line.error);
   return (
     <WarehouseDocumentPosition index={index} total={total}>
       <WarehouseItemIdentity
@@ -103,24 +122,38 @@ export function IssueSheetPosition({
           </button>
         </div>
       )}
-      {(((!canMatch || inactiveMatch) && line.error) || line.orderError) && (
+      {(displayedError || line.orderError) && (
         <Notice>
-          {[(!canMatch || inactiveMatch) && line.error, line.orderError]
-            .filter(Boolean)
-            .join(" ")}
+          {[displayedError, line.orderError].filter(Boolean).join(" ")}
         </Notice>
       )}
+      {pickNotice && <Notice>{pickNotice}</Notice>}
       {!sheet.hasSourceConflict &&
         line.sourceAssembly === null &&
         line.itemId &&
-        line.matchingStatus === "MATCHED" &&
-        !line.error &&
-        !line.orderError && (
+        ((line.matchingStatus === "MATCHED" &&
+          !line.error &&
+          !line.orderError &&
+          !itemProblem) ||
+          !!line.allocations?.length) && (
           <IssueSheetPicking
-            key={line.id}
+            key={JSON.stringify([line.id, line.itemId])}
             sheet={sheet}
+            runOperation={runOperation}
             line={line}
-            onSaved={reload}
+            onSaved={() => {
+              setPickNotice(undefined);
+              reload();
+            }}
+            onOperationError={(cause) => {
+              if (
+                !(cause instanceof ApiRequestError) ||
+                cause.code !== "WAREHOUSE_ISSUE_SHEET_ITEM_CHANGED"
+              )
+                return false;
+              setPickNotice(cause.message);
+              return true;
+            }}
             refreshing={refreshing}
           />
         )}

@@ -84,19 +84,13 @@ export function useIssueSheetReturn(
     setQuantity("");
     picking.setError(undefined);
   }
-  function save() {
+  async function save() {
     if (!returning || !canReturn) return;
-    return picking.submit(
-      JSON.stringify([
-        "return",
-        returning.id,
-        returnLocation,
-        amount.toString(),
-      ]),
-      async (requestKey) => {
-        if (conflictRevision)
-          await issueSheetsApi.openConflict(sheet.id, conflictRevision);
-        await issueSheetsApi.returnToShelf(sheet.id, line.id, {
+    const saved = await picking.submit(
+      {
+        kind: "returnToShelf",
+        lineId: line.id,
+        input: {
           toLocationId: returnLocation,
           allocations: [
             {
@@ -104,12 +98,14 @@ export function useIssueSheetReturn(
               quantity: quantity.replace(",", "."),
             },
           ],
-          requestKey,
           revision: conflictRevision,
-        });
-        setReturning(undefined);
+        },
       },
+      conflictRevision
+        ? () => issueSheetsApi.openConflict(sheet.id, conflictRevision)
+        : undefined,
     );
+    if (saved) setReturning(undefined);
   }
   return {
     returning,

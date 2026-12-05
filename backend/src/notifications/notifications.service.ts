@@ -40,23 +40,43 @@ export class NotificationsService {
     tx: Prisma.TransactionClient,
     key: string,
     input: Omit<CreateNotification, 'eventKey'> | null,
+    renew = false,
   ) {
     await tx.$queryRaw`
       SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'notification-action:' + key}, 0))
     `;
     const where = { actionKey: key, resolvedAt: null };
-    if (!input) {
+    if (!input || input.recipientIds.length === 0) {
       await tx.notification.updateMany({
         where,
         data: { resolvedAt: new Date() },
       });
       return;
     }
-    if (
-      !input.recipientIds.length ||
-      (await tx.notification.findFirst({ where, select: { id: true } }))
-    )
+    const active = await tx.notification.findFirst({
+      where,
+      select: { id: true },
+    });
+    if (active) {
+      if (renew) {
+        await tx.notification.update({
+          where: { id: active.id },
+          data: {
+            title: input.title,
+            body: input.body,
+            occurredAt: input.occurredAt,
+          },
+        });
+        await tx.notificationRecipient.updateMany({
+          where: {
+            notificationId: active.id,
+            userId: { in: [...input.recipientIds] },
+          },
+          data: { readAt: null },
+        });
+      }
       return;
+    }
     const notification = await this.create(
       { ...input, eventKey: randomUUID() },
       tx,
@@ -191,7 +211,7 @@ export class NotificationsService {
 
   async feedRevision(userId: string) {
     const [row] = await this.prisma.$queryRaw<{ revision: string }[]>`
-      SELECT md5(COALESCE(string_agg(n.id::text, ',' ORDER BY n.id), '')) AS revision
+      SELECT md5(COALESCE(string_agg(n.id::text || ':' || n.xmin::text, ',' ORDER BY n.id), '')) AS revision
       FROM notification_recipients r
       JOIN notifications n ON n.id = r.notification_id
       WHERE r.user_id = ${userId} AND r.read_at IS NULL AND n.resolved_at IS NULL

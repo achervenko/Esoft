@@ -9,6 +9,8 @@ import type { parseOneCIssueSheetDocument } from './one-c-issue-sheets';
 import { matchIssueSheetSourceLines } from './issue-sheets-source-matches';
 
 const inactiveItemError = 'Номенклатура отключена. Выберите активную карточку.';
+const unitMismatchError =
+  'Единица измерения отличается. Выберите карточку с единицей из листа 1С.';
 
 export type ImportRow = Omit<
   Prisma.WarehouseIssueSheetLineUncheckedCreateInput,
@@ -87,8 +89,12 @@ export class OneCIssueSheetMappingService {
           error: 'Номенклатура 1С не сопоставлена.',
         };
       const id = BigInt(itemId);
-      if (manualItemMatch && previous.error === inactiveItemError)
-        return { itemId: id, manualItemMatch, error: inactiveItemError };
+      if (
+        manualItemMatch &&
+        (previous.error === inactiveItemError ||
+          previous.error === unitMismatchError)
+      )
+        return { itemId: id, manualItemMatch, error: previous.error };
       try {
         await this.lines.validateReferences(
           tx,
@@ -96,16 +102,22 @@ export class OneCIssueSheetMappingService {
           warehouseId,
         );
       } catch (error) {
+        const code =
+          error instanceof HttpException
+            ? (error.getResponse() as { code?: string }).code
+            : undefined;
         if (
-          !(error instanceof HttpException) ||
-          (error.getResponse() as { code?: string }).code !==
-            'WAREHOUSE_ISSUE_SHEET_ITEM_UNAVAILABLE'
+          code !== 'WAREHOUSE_ISSUE_SHEET_ITEM_UNAVAILABLE' &&
+          code !== 'WAREHOUSE_ISSUE_SHEET_UNIT_MISMATCH'
         )
           throw error;
         return {
           itemId: manualItemMatch ? id : null,
           manualItemMatch,
-          error: inactiveItemError,
+          error:
+            code === 'WAREHOUSE_ISSUE_SHEET_UNIT_MISMATCH'
+              ? unitMismatchError
+              : inactiveItemError,
         };
       }
       return { itemId: id, manualItemMatch, error: null };

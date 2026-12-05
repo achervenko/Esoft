@@ -8,6 +8,7 @@ import {
 import { DataTable, type DataTableColumn } from "../../shared/ui/DataTable";
 import { getBusinessTodayDateString } from "../../shared/lib/business-date";
 import { WarehouseDocumentProgress } from "../../shared/warehouse/WarehouseDocumentProgress";
+import { WarehouseUnmappedItemsBadge } from "../../shared/warehouse/WarehouseUnmappedItemsBadge";
 
 export type ReceiptListSort = {
   key:
@@ -75,11 +76,7 @@ export function ReceiptListTable({
                 Склад не сопоставлен
               </span>
             )}
-            {!!row.unmappedLineCount && (
-              <span className="receipt-warning-badge">
-                Сопоставьте товары: {row.unmappedLineCount}
-              </span>
-            )}
+            <WarehouseUnmappedItemsBadge count={row.unmappedLineCount ?? 0} />
             {row.hasReconciliationCandidates && (
               <span className="receipt-info-badge">
                 Возможно, уже принято вручную

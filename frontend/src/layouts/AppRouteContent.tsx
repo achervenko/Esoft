@@ -93,6 +93,7 @@ export function AppRouteContent({
         <WarehouseIssueSheetsPage
           key={user?.id}
           sheetId={appRoute.sheetId}
+          actorId={user?.id ?? null}
           userPermissions={user?.permissions ?? null}
         />
       ) : null}

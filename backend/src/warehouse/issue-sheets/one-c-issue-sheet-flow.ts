@@ -21,7 +21,7 @@ import { OneCIssueSheetImportService } from './one-c-issue-sheet-import.service'
 
 export const issueSheetFlowCode = 'warehouse.issue-sheets';
 const runTimeout = 240_000;
-const lease = runTimeout + 30_000;
+export const issueSheetLeaseMs = runTimeout + 30_000;
 
 @Injectable()
 export class OneCIssueSheetFlow
@@ -99,7 +99,12 @@ export class OneCIssueSheetFlow
         if (signal.aborted) return;
         const flow = await this.findFlow(tx, sourceId);
         if (!flow) return;
-        const claim = await claimScheduledWindow(tx, flow, now, lease);
+        const claim = await claimScheduledWindow(
+          tx,
+          flow,
+          now,
+          issueSheetLeaseMs,
+        );
         return claim && { ...claim, source: flow.source };
       },
       { isolationLevel: 'ReadCommitted' },

@@ -6,10 +6,10 @@ import { useReceiptPosition } from "./useReceiptPosition";
 import { AdminModal } from "../../shared/ui/AdminModal";
 import "../../shared/ui/PageActions.css";
 import { useState } from "react";
-import { CalendarDays, Warehouse } from "lucide-react";
+import { Warehouse } from "lucide-react";
 import { receiptsApi } from "../../shared/api/warehouse-receipts-api";
 import { hasPermission } from "../../shared/lib/permissions";
-import { formatCalendarDate } from "../../shared/lib/business-date";
+import { WarehouseDocumentDate } from "../../shared/warehouse/WarehouseDocumentDate";
 import { LoadingIndicator } from "../../shared/ui/LoadingIndicator";
 import { Notice } from "../../shared/ui/Notice";
 import { ReceiptPlacementStepper } from "./ReceiptPlacementStepper";
@@ -116,16 +116,10 @@ export function ReceiptDetails({
             >
               <div className="admin-form receipt-actions-content">
                 <div className="receipt-action-summary">
-                  <p>
-                    <CalendarDays
-                      size={18}
-                      role="img"
-                      aria-label="Дата накладной"
-                    />
-                    {r.documentDate
-                      ? formatCalendarDate(r.documentDate)
-                      : "Без даты"}
-                  </p>
+                  <WarehouseDocumentDate
+                    label="Дата накладной"
+                    date={r.documentDate}
+                  />
                   <p>
                     <Warehouse size={18} role="img" aria-label="Склад" />
                     {r.warehouseNameSnapshot ?? "Не сопоставлен"}

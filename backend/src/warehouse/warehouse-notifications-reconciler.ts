@@ -7,6 +7,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CLOSED_ORDER_STATUS } from '../orders/orders.constants';
+import {
+  issueSheetFlowCode,
+  issueSheetLeaseMs,
+} from './issue-sheets/one-c-issue-sheet-flow';
 import { WarehouseNotificationsService } from './warehouse-notifications.service';
 
 @Injectable()
@@ -16,6 +20,7 @@ export class WarehouseNotificationsReconciler
   private readonly logger = new Logger(WarehouseNotificationsReconciler.name);
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
+  private issueSheetConflictsInitialized = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -44,6 +49,24 @@ export class WarehouseNotificationsReconciler
   }
 
   async reconcile() {
+    await this.reconcileIssueSheetArrivals();
+    if (!this.issueSheetConflictsInitialized) {
+      const sheets = await this.prisma.warehouseIssueSheet.findMany({
+        where: { sourceConflict: { not: Prisma.DbNull } },
+        select: { id: true },
+      });
+      for (const { id } of sheets)
+        await this.prisma.$transaction(async (tx) => {
+          const [sheet] = await tx.$queryRaw<{ id: bigint; name: string }[]>`
+            SELECT id, name FROM warehouse_issue_sheets
+            WHERE id = ${id} AND jsonb_typeof(source_conflict) = 'object'
+            FOR UPDATE
+          `;
+          if (sheet)
+            await this.notifications.issueSheetConflict(tx, sheet, true);
+        });
+      this.issueSheetConflictsInitialized = true;
+    }
     const active = await this.prisma.notification.findMany({
       where: {
         resolvedAt: null,
@@ -115,5 +138,36 @@ export class WarehouseNotificationsReconciler
         options,
       );
     }
+  }
+
+  private async reconcileIssueSheetArrivals() {
+    const pending = await this.prisma.$queryRaw<{ source: string }[]>`
+      SELECT DISTINCT pending_arrival_source AS source
+      FROM warehouse_issue_sheets
+      WHERE pending_arrival_source IS NOT NULL
+    `;
+    for (const { source } of pending)
+      await this.prisma.$transaction(
+        async (tx) => {
+          // The scheduler takes the same row lock before claiming a run.
+          const [integration] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM integration_sources WHERE code = ${source} FOR UPDATE
+        `;
+          if (integration) {
+            const running = await tx.warehouseInvoiceSyncState.findFirst({
+              where: {
+                sourceId: integration.id,
+                flowCode: issueSheetFlowCode,
+                lastOutcome: 'RUNNING',
+                lastStartedAt: { gt: new Date(Date.now() - issueSheetLeaseMs) },
+              },
+              select: { sourceId: true },
+            });
+            if (running) return;
+          }
+          await this.notifications.publishPendingIssueSheetArrivals(tx, source);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
   }
 }

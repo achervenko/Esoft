@@ -48,7 +48,11 @@ export function sheetDto(sheet: WarehouseIssueSheet) {
     warehouseId: String(sheet.warehouseId),
     externalId: sheet.externalId,
     sourceHash: sheet.sourceHash,
-    sourceWarning: sheet.sourceWarning,
+    sourceWarning:
+      sheet.sourceWarning ===
+      'По этому заказу товар уже отобран в другом листе сборки.'
+        ? null
+        : sheet.sourceWarning,
     sourceDate: sheet.sourceDate,
     hasSourceConflict: Boolean(sheet.sourceConflict),
     canceledBySource: sheet.canceledBySource,

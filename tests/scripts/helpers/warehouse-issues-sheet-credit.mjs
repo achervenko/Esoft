@@ -32,6 +32,7 @@ export async function verifyCredit(
     sheet.id,
     line.id,
     {
+      itemId: String(item.id),
       fromLocationId: String(source.storageLocationId),
       quantity: "5",
       requestKey: randomUUID(),
@@ -152,6 +153,7 @@ export async function verifyCredit(
     sheet.id,
     line.id,
     {
+      itemId: String(item.id),
       fromLocationId: String(source.storageLocationId),
       quantity: "1",
       requestKey: randomUUID(),
@@ -189,7 +191,8 @@ export async function verifyCredit(
   const primaryBefore = (await c.sheetQueries.lines(sheet.id, {})).items[0];
   const targetBefore = (await c.sheetQueries.lines(last.targetSheetId, {}))
     .items[0];
-  await c.sheets.finalize(sheet.id, c.keeper.id);
+  const primaryTotals = await c.sheetQueries.totals(sheet.id, c.keeper.id);
+  await c.sheets.finalize(sheet.id, c.keeper.id, primaryTotals.version);
   assert.equal(
     await c.balanceQuantity(onAssembly.id),
     String(Number(unitsBefore) - Number(primaryBefore.pickedQuantity)),
@@ -200,7 +203,15 @@ export async function verifyCredit(
     }),
     1,
   );
-  await c.sheets.finalize(last.targetSheetId, c.keeper.id);
+  const targetTotals = await c.sheetQueries.totals(
+    last.targetSheetId,
+    c.keeper.id,
+  );
+  await c.sheets.finalize(
+    last.targetSheetId,
+    c.keeper.id,
+    targetTotals.version,
+  );
   assert.equal(
     (await c.sheetQueries.lines(last.targetSheetId, {})).items[0]
       .issuedQuantity,

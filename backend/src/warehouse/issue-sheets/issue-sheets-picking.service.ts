@@ -32,18 +32,26 @@ export class WarehouseIssueSheetPickingService {
     const sheetId = stockId(sheetValue, 'sheetId');
     const lineId = stockId(lineValue, 'lineId');
     const body = sheetRecord(value, [
+      'itemId',
       'fromLocationId',
       'quantity',
       'requestKey',
     ]);
     const from = stockId(body.fromLocationId, 'fromLocationId');
+    const expectedItemId = stockId(body.itemId, 'itemId');
     const quantity = stockQuantity(body.quantity);
     return runSheetOperation(
       this.transactions,
       actor,
       'PICK',
       body.requestKey,
-      [sheetValue, lineValue, String(from), quantity.toString()],
+      [
+        sheetValue,
+        lineValue,
+        String(from),
+        quantity.toString(),
+        String(expectedItemId),
+      ],
       async (tx) => {
         const sheet = await lockIssueSheet(tx, sheetId);
         assertNoSourceConflict(sheet);
@@ -66,6 +74,11 @@ export class WarehouseIssueSheetPickingService {
           sheetConflict(
             'WAREHOUSE_ISSUE_SHEET_NOT_READY',
             'Строка не готова к отбору.',
+          );
+        if (line.itemId !== expectedItemId)
+          sheetConflict(
+            'WAREHOUSE_ISSUE_SHEET_ITEM_CHANGED',
+            'Номенклатура строки изменилась. Выберите полку и количество заново.',
           );
 
         const picked =
@@ -102,6 +115,20 @@ export class WarehouseIssueSheetPickingService {
           String(assembly.id),
         ]);
         const balance = locked.balances.get(from);
+        if (balance && !balance.item.isActive)
+          sheetConflict(
+            'WAREHOUSE_ISSUE_SHEET_ITEM_UNAVAILABLE',
+            'Выберите действующую номенклатуру.',
+          );
+        if (
+          balance &&
+          line.unitSnapshot &&
+          balance.item.unit !== line.unitSnapshot
+        )
+          sheetConflict(
+            'WAREHOUSE_ISSUE_SHEET_UNIT_MISMATCH',
+            'Единица измерения не совпадает с номенклатурой.',
+          );
         const source = await tx.warehouseStorageLocation.findUnique({
           where: { id: from },
         });

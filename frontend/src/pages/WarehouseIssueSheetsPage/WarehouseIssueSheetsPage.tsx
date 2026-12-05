@@ -21,9 +21,11 @@ import "../../shared/ui/AdminPage.css";
 export function WarehouseIssueSheetsPage({
   userPermissions,
   sheetId,
+  actorId,
 }: {
   userPermissions: readonly string[] | null;
   sheetId?: string;
+  actorId?: string | null;
 }) {
   if (!hasPermission(userPermissions, "warehouse.issue-sheets.manage"))
     return (
@@ -41,6 +43,7 @@ export function WarehouseIssueSheetsPage({
     <IssueSheetDetails
       key={sheetId}
       id={sheetId}
+      actorId={actorId}
       canReadWarehouses={canReadWarehouses}
       canReadCatalog={hasPermission(
         userPermissions,

@@ -1,4 +1,5 @@
 import { WarehouseDocumentProgress } from "../../shared/warehouse/WarehouseDocumentProgress";
+import { WarehouseUnmappedItemsBadge } from "../../shared/warehouse/WarehouseUnmappedItemsBadge";
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { setHashRoute } from "../../lib/hash-router";
 import type { IssueSheetSummary } from "../../shared/api/warehouse-issue-sheets-api";
@@ -45,7 +46,7 @@ export function IssueSheetListTable({
   const className = (row: IssueSheetSummary) =>
     row.hasSourceConflict
       ? "receipt-conflict-row"
-      : row.sourceWarning
+      : row.sourceWarning || row.unmappedLineCount || row.relatedPickedSheet
         ? "receipt-warning-row"
         : undefined;
   const document = (row: IssueSheetSummary) => (
@@ -67,6 +68,12 @@ export function IssueSheetListTable({
         </small>
         {row.hasSourceConflict && (
           <span className="receipt-conflict-badge">Конфликт 1С</span>
+        )}
+        <WarehouseUnmappedItemsBadge count={row.unmappedLineCount ?? 0} />
+        {row.relatedPickedSheet && (
+          <span className="receipt-warning-badge">
+            Уже отобрано в листе №{row.relatedPickedSheet.name}
+          </span>
         )}
         {row.sourceWarning && (
           <span className="receipt-warning-badge" title={row.sourceWarning}>

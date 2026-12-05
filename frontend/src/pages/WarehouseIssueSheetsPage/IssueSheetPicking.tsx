@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { RunIssueSheetOperation } from "./useIssueSheetOperation";
 import type {
   IssueSheet,
   IssueSheetLine,
@@ -11,6 +12,7 @@ import { IssueSheetReturnDialog } from "./IssueSheetReturnDialog";
 import "./IssueSheetPicking.css";
 export function IssueSheetPicking({
   sheet,
+  runOperation,
   line,
   onSaved,
   onOperationError,
@@ -18,6 +20,7 @@ export function IssueSheetPicking({
   refreshing = false,
 }: {
   sheet: IssueSheet;
+  runOperation: RunIssueSheetOperation;
   line: IssueSheetLine;
   onSaved: () => void;
   onOperationError?: (cause: unknown) => boolean;
@@ -27,6 +30,7 @@ export function IssueSheetPicking({
   const [previousAllocations, setPreviousAllocations] = useState<Set<string>>();
   const picking = useIssueSheetPicking({
     sheet,
+    runOperation,
     line,
     refreshing,
     onOperationError,

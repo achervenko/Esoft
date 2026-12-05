@@ -71,6 +71,10 @@ export function useIssueSheetDetails(id: string, canReadWarehouses: boolean) {
         if (signal.aborted) return;
         if (
           latest.conflictRevision !== sheet?.conflictRevision ||
+          latest.sourceHash !== sheet?.sourceHash ||
+          latest.itemAvailabilityRevision !== sheet?.itemAvailabilityRevision ||
+          latest.relatedPickedSheet?.id !== sheet?.relatedPickedSheet?.id ||
+          latest.relatedPickedSheet?.name !== sheet?.relatedPickedSheet?.name ||
           latest.status !== sheet?.status
         ) {
           reload();

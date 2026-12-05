@@ -6,6 +6,7 @@ import {
 } from './one-c-issue-sheet-document-write';
 import { applyStartedRevision } from './one-c-issue-sheet-started-revision';
 import { recordConflict } from './one-c-issue-sheet-source-conflicts';
+import { readSourceConflict } from './issue-sheets-source-conflict';
 import { issueSheetDocumentHash } from './issue-sheets-source-matches';
 import { WarehouseIssueSheetLinesService } from './issue-sheets-lines.service';
 import { sheetConflict, sheetDto } from './issue-sheets.model';
@@ -16,6 +17,7 @@ import {
 import { OneCIssueSheetMappingService } from './one-c-issue-sheet-mapping.service';
 import type { parseOneCIssueSheetDocument } from './one-c-issue-sheets';
 import { WarehouseNotificationsService } from '../warehouse-notifications.service';
+import { readRelatedPickedSheets } from './issue-sheets-related-picks';
 
 @Injectable()
 export class OneCIssueSheetDocumentService {
@@ -31,6 +33,7 @@ export class OneCIssueSheetDocumentService {
     sourceSystem: string,
     actor: string,
     signal?: AbortSignal,
+    deferArrival = false,
   ) {
     const canceled = document.status === 'CANCELED';
     if (!canceled && (document.status !== 'POSTED' || !document.lines.length))
@@ -68,6 +71,7 @@ export class OneCIssueSheetDocumentService {
             where: { id: previous.id },
             data: { sourceConflict: Prisma.DbNull },
           });
+          await this.notifications.issueSheetConflict(tx, updated, false);
           return sheetDto(updated);
         }
         if (previous?.ignoredSourceHash === sourceHash)
@@ -114,6 +118,8 @@ export class OneCIssueSheetDocumentService {
               sheet: sheetDto(saved),
             },
           );
+          if (previous.sourceConflict)
+            await this.notifications.issueSheetConflict(tx, previous, false);
           return sheetDto(saved);
         }
         const hasWarehouseActivity =
@@ -146,6 +152,12 @@ export class OneCIssueSheetDocumentService {
               actor,
               applied.blockers,
             );
+            await this.notifications.issueSheetConflict(
+              tx,
+              previous,
+              true,
+              true,
+            );
             return 'SOURCE_CONFLICT' as const;
           }
 
@@ -157,6 +169,12 @@ export class OneCIssueSheetDocumentService {
             document,
             sourceSystem,
             actor,
+          );
+          await this.notifications.issueSheetConflict(
+            tx,
+            previous,
+            true,
+            readSourceConflict(previous)?.revision !== sourceHash,
           );
           return 'SOURCE_CONFLICT' as const;
         }
@@ -188,7 +206,7 @@ export class OneCIssueSheetDocumentService {
             'WAREHOUSE_ISSUE_SHEET_SOURCE_CONFLICT',
             'Лист уже обрабатывается или закрыт.',
           );
-        return writeImportedDocument(
+        const imported = await writeImportedDocument(
           tx,
           this.transactions,
           this.mapping,
@@ -200,6 +218,25 @@ export class OneCIssueSheetDocumentService {
           actor,
           signal,
         );
+        if (!previous) {
+          const sheetId = BigInt(imported.id);
+          if (deferArrival)
+            await tx.warehouseIssueSheet.update({
+              where: { id: sheetId },
+              data: { pendingArrivalSource: sourceSystem },
+            });
+          else await this.notifications.issueSheetsArrived(tx, [imported]);
+          const related = (await readRelatedPickedSheets(tx, [sheetId])).get(
+            sheetId,
+          );
+          if (related)
+            await this.notifications.issueSheetAlreadyPicked(
+              tx,
+              imported,
+              related,
+            );
+        }
+        return imported;
       },
       sourceSystem,
     );
@@ -210,6 +247,15 @@ export class OneCIssueSheetDocumentService {
         recorded: true,
       });
     return result;
+  }
+
+  publishArrivals(sourceSystem: string, actor: string) {
+    return this.transactions.run(
+      actor,
+      (tx) =>
+        this.notifications.publishPendingIssueSheetArrivals(tx, sourceSystem),
+      sourceSystem,
+    );
   }
 
   async applyStartedRevision(

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { getApiErrorMessage } from "../../shared/api/api-error";
+import { useEffect, useState } from "react";
+import {
+  ApiRequestError,
+  getApiErrorMessage,
+} from "../../shared/api/api-error";
 
 import {
-  issueSheetsApi,
   type IssueSheet,
   type IssueSheetLine,
 } from "../../shared/api/warehouse-issue-sheets-api";
@@ -11,16 +13,18 @@ import {
   type StockDistribution,
 } from "../../shared/api/warehouse-stock-api";
 import { quantityMillis } from "../../shared/lib/warehouse-quantity";
-import { createRequestKey } from "../../shared/lib/request-key";
+import type { RunIssueSheetOperation } from "./useIssueSheetOperation";
 
 export function useIssueSheetPicking({
   sheet,
+  runOperation,
   line,
   onSaved,
   onOperationError,
   refreshing,
 }: {
   sheet: IssueSheet;
+  runOperation: RunIssueSheetOperation;
   line: IssueSheetLine;
   onSaved: () => void;
   onOperationError?: (cause: unknown) => boolean;
@@ -33,9 +37,12 @@ export function useIssueSheetPicking({
   const saving = submitting || refreshing;
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
-  const pending = useRef<{ payload: string; key: string }>(null);
   const canPick =
     !sheet.hasSourceConflict &&
+    line.matchingStatus === "MATCHED" &&
+    !line.itemIssue &&
+    !line.error &&
+    !line.orderError &&
     ["DRAFT", "READY", "IN_PROGRESS"].includes(sheet.status);
   const remaining = quantityMillis(line.remainingToPick) ?? 0n;
 
@@ -76,41 +83,57 @@ export function useIssueSheetPicking({
   const shelf = shelves.find(({ id }) => id === location);
   const amount = quantityMillis(quantity.replace(",", ".")) ?? 0n;
   const validPick =
+    canPick &&
     !!shelf &&
     amount > 0n &&
     amount <= remaining &&
     amount <= shelf.own + shelf.free;
   async function submit(
-    payload: string,
-    operation: (key: string) => Promise<unknown>,
+    intent: NonNullable<Parameters<RunIssueSheetOperation>[0]>,
+    prepare?: () => Promise<unknown>,
   ) {
     if (saving) return;
-    if (pending.current?.payload !== payload)
-      pending.current = { payload, key: createRequestKey() };
     setSaving(true);
     setError(undefined);
     try {
-      await operation(pending.current.key);
-      pending.current = null;
+      if (!(await runOperation(intent, prepare))) return false;
       setQuantity("");
       onSaved();
+      return true;
     } catch (cause) {
+      if (
+        cause instanceof ApiRequestError &&
+        cause.code === "WAREHOUSE_ISSUE_SHEET_ITEM_CHANGED"
+      ) {
+        setLocation("");
+        setQuantity("");
+        onSaved();
+      }
       if (!onOperationError?.(cause)) setError(getApiErrorMessage(cause));
+      if (
+        cause instanceof ApiRequestError &&
+        [
+          "WAREHOUSE_ISSUE_SHEET_ITEM_UNAVAILABLE",
+          "WAREHOUSE_ISSUE_SHEET_UNIT_MISMATCH",
+        ].includes(cause.code ?? "")
+      )
+        onSaved();
     } finally {
       setSaving(false);
     }
   }
   function pick() {
-    if (!validPick) return;
-    return submit(
-      JSON.stringify(["pick", location, amount.toString()]),
-      (requestKey) =>
-        issueSheetsApi.pick(sheet.id, line.id, {
-          fromLocationId: location,
-          quantity: quantity.replace(",", "."),
-          requestKey,
-        }),
-    );
+    const { itemId } = line;
+    if (!itemId || !validPick) return;
+    return submit({
+      kind: "pick",
+      lineId: line.id,
+      input: {
+        itemId,
+        fromLocationId: location,
+        quantity: quantity.replace(",", "."),
+      },
+    });
   }
   return {
     canPick,

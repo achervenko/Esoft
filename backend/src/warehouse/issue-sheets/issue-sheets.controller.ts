@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -51,6 +52,11 @@ export class WarehouseIssueSheetsController {
   @RequirePermission(WAREHOUSE_PERMISSIONS.ISSUE_SHEETS_MANAGE)
   create(@Body() body: unknown, @Session() session: UserSession<Auth>) {
     return this.sheets.create(body, session.user.id);
+  }
+  @Get(':id/totals')
+  @RequirePermission(WAREHOUSE_PERMISSIONS.ISSUE_SHEETS_MANAGE)
+  totals(@Param('id') id: string, @Session() session: UserSession<Auth>) {
+    return this.queries.totals(id, session.user.id);
   }
   @Post(':id/lines/:lineId/pick')
   @RequirePermission(WAREHOUSE_PERMISSIONS.ISSUE_SHEETS_MANAGE)
@@ -137,8 +143,12 @@ export class WarehouseIssueSheetsController {
     @Body() body: unknown,
     @Session() session: UserSession<Auth>,
   ) {
-    sheetRecord(body ?? {}, []);
-    return this.sheets.finalize(id, session.user.id);
+    const { version } = sheetRecord(body ?? {}, ['version']);
+    if (typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version))
+      throw new BadRequestException(
+        'Откройте актуальные итоги сборки перед выдачей.',
+      );
+    return this.sheets.finalize(id, session.user.id, version);
   }
   @Post(':id/cancel')
   @RequirePermission(WAREHOUSE_PERMISSIONS.ISSUE_SHEETS_MANAGE)

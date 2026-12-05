@@ -183,3 +183,10 @@ ALTER TABLE warehouse_issue_sheets ADD COLUMN canceled_by_source BOOLEAN NOT NUL
 ALTER TABLE warehouse_issue_sheets ADD COLUMN source_conflict JSONB, ADD COLUMN ignored_source_hash VARCHAR(64);
 ALTER TABLE warehouse_issue_sheets ADD COLUMN source_warning TEXT;
 ALTER TABLE warehouse_issue_sheets ADD COLUMN source_date TEXT;
+
+ALTER TABLE "warehouse_issue_sheets"
+  ADD COLUMN "pending_arrival_source" TEXT;
+
+CREATE INDEX "idx_warehouse_issue_sheets_pending_arrival"
+  ON "warehouse_issue_sheets" ("pending_arrival_source", "id")
+  WHERE "pending_arrival_source" IS NOT NULL;

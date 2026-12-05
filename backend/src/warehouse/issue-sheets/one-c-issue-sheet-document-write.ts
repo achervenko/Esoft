@@ -50,23 +50,6 @@ export async function writeImportedDocument(
     existingRowNumbers,
     current,
   );
-  const work = rows.flatMap(({ row, components }) =>
-    components.length ? components : [row],
-  );
-  const alreadyPicked =
-    !previous && work.some(({ itemId, orderId }) => itemId && orderId)
-      ? await tx.warehouseIssueSheetAllocation.findFirst({
-          where: {
-            line: {
-              issueSheet: { warehouseId, status: 'IN_PROGRESS' },
-              OR: work
-                .filter(({ itemId, orderId }) => itemId && orderId)
-                .map(({ itemId, orderId }) => ({ itemId, orderId })),
-            },
-          },
-          select: { id: true },
-        })
-      : null;
   const data = {
     warehouseId,
     name: document.number,
@@ -74,9 +57,7 @@ export async function writeImportedDocument(
     status: 'DRAFT',
     sourceHash,
     canceledBySource: false,
-    sourceWarning: alreadyPicked
-      ? 'По этому заказу товар уже отобран в другом листе сборки.'
-      : null,
+    sourceWarning: null,
     ignoredSourceHash: null,
     sourceConflict: Prisma.DbNull,
   };

@@ -22,10 +22,12 @@ import { WarehouseIssueSheetsService } from './issue-sheets.service';
 import { WarehouseIssueSheetsQueryService } from './issue-sheets-query.service';
 
 const root = '/api/warehouse/issue-sheets';
+const totalsVersion = 'a'.repeat(64);
 const operations: HttpOperation[] = [
   { method: 'GET', path: root },
   { method: 'GET', path: root + '/1' },
   { method: 'GET', path: root + '/1/lines' },
+  { method: 'GET', path: root + '/1/totals' },
   { method: 'POST', path: root },
   { method: 'POST', path: root + '/1/lines' },
   { method: 'POST', path: root + '/1/lines/1/pick' },
@@ -36,7 +38,7 @@ const operations: HttpOperation[] = [
   ...['ready', 'finalize', 'cancel', 'restore-orders'].map((action) => ({
     method: 'POST',
     path: root + '/1/' + action,
-    body: {},
+    body: action === 'finalize' ? { version: totalsVersion } : {},
   })),
 ];
 describe('IssueSheets permissions', () => {
@@ -57,6 +59,7 @@ describe('IssueSheets permissions', () => {
     list: jest.fn().mockResolvedValue({}),
     findOne: jest.fn().mockResolvedValue({}),
     lines: jest.fn().mockResolvedValue({}),
+    totals: jest.fn().mockResolvedValue({}),
   };
   beforeAll(async () => {
     http = await createPermissionsHttpFixture({
@@ -142,5 +145,25 @@ describe('IssueSheets permissions', () => {
       ).status,
     ).toBe(400);
     expect(sheets.finalize).not.toHaveBeenCalled();
+  });
+  it('requires a totals version before calling the issue command', async () => {
+    const path = root + '/1/finalize';
+    expect(
+      (await http.request({ method: 'POST', path, body: {} }, 'admin')).status,
+    ).toBe(400);
+    expect(sheets.finalize).not.toHaveBeenCalled();
+    expect(
+      (
+        await http.request(
+          { method: 'POST', path, body: { version: totalsVersion } },
+          'admin',
+        )
+      ).status,
+    ).toBe(201);
+    expect(sheets.finalize).toHaveBeenCalledWith(
+      '1',
+      expect.any(String),
+      totalsVersion,
+    );
   });
 });

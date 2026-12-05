@@ -4,6 +4,8 @@ import { hasPermission, type Permission } from '../auth/permission-policy';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CLOSED_ORDER_STATUS } from '../orders/orders.constants';
 
+export type IssueSheetArrival = { id: string; name: string; createdAt: Date };
+
 @Injectable()
 export class WarehouseNotificationsService {
   constructor(private readonly notifications: NotificationsService) {}
@@ -49,6 +51,118 @@ export class WarehouseNotificationsService {
         body: `1С ${canceled ? 'отменила' : 'изменила'} лист сборки №${sheet.name} после выдачи. В ESoft сохранены лист и фактическая выдача.`,
         targetPath: `#/warehouse/issue-sheets/${sheet.id}`,
         occurredAt: new Date(),
+        recipientIds,
+      },
+      tx,
+    );
+  }
+
+  async issueSheetConflict(
+    tx: Prisma.TransactionClient,
+    sheet: { id: bigint; name: string },
+    active: boolean,
+    renew = false,
+  ) {
+    const type = 'warehouse.issue-sheet.conflict';
+    await this.notifications.setAction(
+      tx,
+      `${type}:${sheet.id}`,
+      active
+        ? {
+            type,
+            title: 'Конфликт листа сборки 1С',
+            body: `Лист сборки №${sheet.name} требует решения`,
+            targetPath: `#/warehouse/issue-sheets/${sheet.id}`,
+            occurredAt: new Date(),
+            recipientIds: await this.recipients(
+              tx,
+              'warehouse.issue-sheets.manage',
+            ),
+          }
+        : null,
+      renew,
+    );
+  }
+
+  async issueSheetsArrived(
+    tx: Prisma.TransactionClient,
+    sheets: readonly IssueSheetArrival[],
+    batchKey?: string,
+  ) {
+    const [sheet] = sheets;
+    if (!sheet) return false;
+    const type = 'warehouse.issue-sheet.created';
+    const eventKey = `${type}:${batchKey ?? sheet.id}`;
+    const count = sheets.length;
+    const recipientIds = await this.recipients(
+      tx,
+      'warehouse.issue-sheets.manage',
+    );
+    if (!recipientIds.length) return false;
+    await this.notifications.create(
+      {
+        eventKey,
+        type,
+        title:
+          count > 1 ? 'Новые листы сборки из 1С' : 'Новый лист сборки из 1С',
+        body:
+          count > 1
+            ? `Получено листов сборки: ${count}`
+            : `Получен лист сборки №${sheet.name}`,
+        targetPath:
+          count > 1
+            ? '#/warehouse/issue-sheets'
+            : `#/warehouse/issue-sheets/${sheet.id}`,
+        occurredAt: sheets[count - 1].createdAt,
+        recipientIds,
+      },
+      tx,
+    );
+    return true;
+  }
+
+  async publishPendingIssueSheetArrivals(
+    tx: Prisma.TransactionClient,
+    sourceSystem: string,
+  ) {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'warehouse:issue-sheet-arrivals:' + sourceSystem}, 0))`;
+    const pending = await tx.warehouseIssueSheet.findMany({
+      where: { pendingArrivalSource: sourceSystem },
+      select: { id: true, name: true, createdAt: true },
+      orderBy: { id: 'asc' },
+    });
+    if (!pending.length) return;
+    const published = await this.issueSheetsArrived(
+      tx,
+      pending.map((sheet) => ({ ...sheet, id: String(sheet.id) })),
+      `batch:${pending[0].id}`,
+    );
+    if (published)
+      await tx.warehouseIssueSheet.updateMany({
+        where: { id: { in: pending.map(({ id }) => id) } },
+        data: { pendingArrivalSource: null },
+      });
+  }
+
+  async issueSheetAlreadyPicked(
+    tx: Prisma.TransactionClient,
+    sheet: { id: string; name: string; createdAt: Date },
+    related: { name: string },
+  ) {
+    const recipientIds = await this.recipients(
+      tx,
+      'warehouse.issue-sheets.manage',
+    );
+    if (!recipientIds.length) return;
+    const type = 'warehouse.issue-sheet.already-picked';
+    await this.notifications.create(
+      {
+        eventKey: `${type}:${sheet.id}`,
+        type,
+        title: 'Товар уже собран по другому листу',
+        body: `Для листа №${sheet.name} товар по тому же заказу уже собран в листе №${related.name}`,
+        targetPath: `#/warehouse/issue-sheets/${sheet.id}`,
+        occurredAt: sheet.createdAt,
         recipientIds,
       },
       tx,

@@ -15,7 +15,7 @@ beforeEach(() => {
     items: [],
   });
 });
-it("shows document date and warehouse icons without the received timestamp", async () => {
+it("shows the document date and warehouse without the received timestamp", async () => {
   vi.mocked(receiptsApi.get).mockResolvedValue(receipt);
   render(
     <ReceiptDetails
@@ -29,7 +29,7 @@ it("shows document date and warehouse icons without the received timestamp", asy
     await screen.findByRole("button", { name: "Информация о приходе" }),
   );
   expect(
-    screen.getByRole("img", { name: "Дата накладной" }),
+    screen.getByText("Дата накладной: 30.10.2026"),
   ).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Склад" })).toBeInTheDocument();
   expect(screen.queryByText(/Получен:/)).not.toBeInTheDocument();

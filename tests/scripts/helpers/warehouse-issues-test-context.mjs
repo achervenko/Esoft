@@ -95,11 +95,14 @@ export async function createWarehouseIssuesTestContext(prisma) {
   const { WarehouseNotificationsService } = load(
     "warehouse/warehouse-notifications.service.js",
   );
+  const warehouseNotifications = new WarehouseNotificationsService(
+    new NotificationsService(prisma),
+  );
   const documents = new OneCIssueSheetDocumentService(
     txs,
     sheetLines,
     new OneCIssueSheetMappingService(sheetLines, catalog),
-    new WarehouseNotificationsService(new NotificationsService(prisma)),
+    warehouseNotifications,
   );
   const sheetImport = new OneCIssueSheetImportService(
     new OneCIssueSheetSnapshotsService(txs),
@@ -209,11 +212,16 @@ export async function createWarehouseIssuesTestContext(prisma) {
           purpose: "ASSEMBLY",
         },
       });
+    const line = await prisma.warehouseIssueSheetLine.findUniqueOrThrow({
+      where: { id: BigInt(lineId) },
+      select: { itemId: true },
+    });
     return picking.pick(
       sheetId,
       lineId,
       {
         requestKey: randomUUID(),
+        itemId: String(line.itemId ?? 1n),
         fromLocationId: String(locationId),
         quantity,
       },
@@ -241,7 +249,11 @@ export async function createWarehouseIssuesTestContext(prisma) {
     picking,
     pick,
     brokenFinalize,
-    conflicts: new WarehouseIssueSheetConflictService(txs, documents),
+    conflicts: new WarehouseIssueSheetConflictService(
+      txs,
+      documents,
+      warehouseNotifications,
+    ),
     credits: new WarehouseIssueSheetCreditService(txs),
     brokenCredits: new WarehouseIssueSheetCreditService(
       new WarehouseIssueSheetTransactions(prisma, {

@@ -26,8 +26,8 @@ export class WarehouseIssueSheetsService {
   restoreOrders(id: string, actor: string) {
     return this.lines.restoreOrders(id, actor);
   }
-  finalize(id: string, actor: string) {
-    return this.lifecycle.finalize(id, actor);
+  finalize(id: string, actor: string, version: string) {
+    return this.lifecycle.finalize(id, actor, version);
   }
   cancel(id: string, actor: string) {
     return this.lifecycle.cancel(id, actor);

@@ -61,6 +61,7 @@ export async function verifyPicking(c) {
   await c.sheets.markReady(sheet.id, c.keeper.id);
   const request = {
     requestKey: randomUUID(),
+    itemId: String(fixture.item.id),
     fromLocationId: String(source.storageLocationId),
     quantity: "5",
   };
@@ -119,8 +120,9 @@ export async function verifyPicking(c) {
     /Pick audit unavailable/,
   );
   assert.equal(await c.balanceQuantity(source.id), "5");
+  const { version } = await c.sheetQueries.totals(sheet.id, c.keeper.id);
   await assert.rejects(
-    c.brokenFinalize.finalize(sheet.id, c.keeper.id),
+    c.brokenFinalize.finalize(sheet.id, c.keeper.id, version),
     /Finalize audit unavailable/,
   );
   await assert.rejects(

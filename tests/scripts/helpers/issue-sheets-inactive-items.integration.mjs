@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { code } from "./warehouse-issue-sheets-test-context.mjs";
+import { verifyIssueSheetNotifications } from "./issue-sheet-notifications.integration.mjs";
 
 const require = createRequire(import.meta.url);
 const load = (file) => require("../../../backend/dist/src/warehouse/" + file);
@@ -25,6 +26,16 @@ export async function verifyInactiveItems(c) {
   const {
     AuditLogService,
   } = require("../../../backend/dist/src/audit/audit-log.service.js");
+  const {
+    NotificationsService,
+  } = require("../../../backend/dist/src/notifications/notifications.service.js");
+  const { WarehouseNotificationsService } = load(
+    "warehouse-notifications.service.js",
+  );
+  const notifications = new NotificationsService(c.prisma);
+  const warehouseNotifications = new WarehouseNotificationsService(
+    notifications,
+  );
   const txs = new c.WarehouseIssueSheetTransactions(
     c.prisma,
     new AuditLogService(c.prisma),
@@ -37,7 +48,7 @@ export async function verifyInactiveItems(c) {
       lines,
       new WarehouseCatalogExternalLinksService(),
     ),
-    {},
+    warehouseNotifications,
   );
   const sourceSystem = "ONE_C";
   const [activeId, inactiveId, warehouseId] = [
@@ -83,6 +94,7 @@ export async function verifyInactiveItems(c) {
     quantity: 1,
   });
   const blocked = source(c.otherItem, inactiveId, 2);
+  const mismatched = { ...source(c.item, activeId, 4), item_unit: "уп." };
   const document = parseOneCIssueSheetDocument({
     id: randomUUID(),
     status: "POSTED",
@@ -91,13 +103,17 @@ export async function verifyInactiveItems(c) {
     lines: [
       source(c.item, activeId, 1),
       blocked,
+      mismatched,
       {
         ...source(c.item, randomUUID(), 3),
         assembly: {
           id: randomUUID(),
           number: "ASSEMBLY-INACTIVE",
           date,
-          components: [{ ...blocked, quantity_per_kit: 1 }],
+          components: [
+            { ...blocked, quantity_per_kit: 1 },
+            { ...mismatched, quantity_per_kit: 1 },
+          ],
         },
       },
     ],
@@ -112,6 +128,11 @@ export async function verifyInactiveItems(c) {
     (line) => line.sourceArticle === c.otherItem.article,
   );
   assert.equal(blockedLines.length, 2);
+  const listed = await c.queries.list({ search: "INACTIVE-ITEM" });
+  assert.equal(
+    listed.items.find((row) => row.id === sheet.id).unmappedLineCount,
+    4,
+  );
   for (const line of blockedLines) {
     assert.equal(line.matchingStatus, "UNMATCHED");
     assert.equal(line.itemId, null);
@@ -121,8 +142,37 @@ export async function verifyInactiveItems(c) {
       code("WAREHOUSE_ISSUE_SHEET_NOT_READY"),
     );
   }
+  const unitRows = items.filter(
+    (line) => line.unitSnapshot === "уп." && line.sourceAssembly === null,
+  );
+  assert.equal(unitRows.length, 2);
+  for (const row of unitRows) {
+    assert.equal(row.matchingStatus, "UNMATCHED");
+    assert.match(row.error, /Единица измерения отличается/);
+    await assert.rejects(
+      c.pick(sheet, row, "1"),
+      code("WAREHOUSE_ISSUE_SHEET_NOT_READY"),
+    );
+  }
   const ready = items.find((line) => line.itemId === String(c.item.id));
   assert.equal(ready.matchingStatus, "MATCHED");
+  await c.prisma.warehouseItem.update({
+    where: { id: c.item.id },
+    data: { isActive: false },
+  });
+  const unavailable = (await c.queries.lines(sheet.id, {})).items.find(
+    (line) => line.id === ready.id,
+  );
+  assert.equal(unavailable.itemIssue, "INACTIVE");
+  assert.ok((await c.queries.findOne(sheet.id)).itemAvailabilityRevision);
+  await assert.rejects(
+    c.pick(sheet, ready, "1"),
+    code("WAREHOUSE_ISSUE_SHEET_ITEM_UNAVAILABLE"),
+  );
+  await c.prisma.warehouseItem.update({
+    where: { id: c.item.id },
+    data: { isActive: true },
+  });
   await c.pick(sheet, ready, "1");
   const line = blockedLines.find((entry) => entry.kitLineId === null);
   const matched = await c.service.updateLine(
@@ -225,4 +275,12 @@ export async function verifyInactiveItems(c) {
     assert.equal(row.matchingStatus, "MATCHED");
     assert.equal(row.error, null);
   }
+  await verifyIssueSheetNotifications(
+    c,
+    txs,
+    importer,
+    notifications,
+    warehouseNotifications,
+    document,
+  );
 }

@@ -17,14 +17,21 @@ export type IssueSheetSummary = {
   createdAt: string;
   hasSourceConflict: boolean;
   sourceWarning: string | null;
+  relatedPickedSheet?: { id: string; name: string } | null;
   collectedQuantity: string;
   totalQuantity: string;
+  unmappedLineCount?: number;
 };
 
 export type IssueSheet = Omit<
   IssueSheetSummary,
   "collectedQuantity" | "totalQuantity"
-> & { conflictRevision?: string | null };
+> & {
+  conflictRevision?: string | null;
+  sourceDate?: string | null;
+  sourceHash?: string | null;
+  itemAvailabilityRevision?: string | null;
+};
 
 export type IssueSheetLine = {
   id: string;
@@ -39,6 +46,7 @@ export type IssueSheetLine = {
     quantity: string;
   }[];
   matchingStatus: "UNMATCHED" | "MATCHED" | "ERROR";
+  itemIssue?: "INACTIVE" | "UNIT_MISMATCH" | null;
   kitLineId: string | null;
   sourceAssembly: unknown;
   sourceName: string | null;
@@ -59,7 +67,13 @@ export type IssueSheetConflictBlocker = {
 };
 
 export const issueSheetsApi = {
-  finalize: (id: string) => sheetCommand(id, "finalize", {}),
+  finalize: (id: string, version: string) =>
+    sheetCommand(id, "finalize", { version }),
+  totals: (id: string, signal: AbortSignal) =>
+    request<{ sheet: IssueSheet; lines: IssueSheetLine[]; version: string }>(
+      `/api/warehouse/issue-sheets/${id}/totals`,
+      { signal },
+    ),
   openConflict: (id: string, revision?: string) =>
     request<{
       revision: string;
@@ -80,8 +94,13 @@ export const issueSheetsApi = {
   pick: (
     id: string,
     lineId: string,
-    input: { fromLocationId: string; quantity: string; requestKey: string },
-  ) => sheetCommand(id, `lines/${lineId}/pick`, input),
+    input: {
+      itemId: string;
+      fromLocationId: string;
+      quantity: string;
+      requestKey: string;
+    },
+  ) => sheetCommand<{ operationId: string }>(id, `lines/${lineId}/pick`, input),
   returnToShelf: (
     id: string,
     lineId: string,
@@ -91,7 +110,8 @@ export const issueSheetsApi = {
       requestKey: string;
       revision?: string;
     },
-  ) => sheetCommand(id, `lines/${lineId}/return`, input),
+  ) =>
+    sheetCommand<{ operationId: string }>(id, `lines/${lineId}/return`, input),
   matchLine(id: string, line: IssueSheetLine, itemId: string) {
     return request(`/api/warehouse/issue-sheets/${id}/lines/${line.id}`, {
       method: "PATCH",
@@ -137,8 +157,8 @@ type IssueSheetConflictPosition = {
   kit: string | null;
 };
 
-function sheetCommand(id: string, path: string, input: unknown) {
-  return request(`/api/warehouse/issue-sheets/${id}/${path}`, {
+function sheetCommand<T = unknown>(id: string, path: string, input: unknown) {
+  return request<T>(`/api/warehouse/issue-sheets/${id}/${path}`, {
     method: "POST",
     body: JSON.stringify(input),
   });

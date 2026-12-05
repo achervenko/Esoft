@@ -1,10 +1,5 @@
-import { useState } from "react";
-import { getApiErrorMessage } from "../../shared/api/api-error";
-import {
-  issueSheetsApi,
-  type IssueSheet,
-  type IssueSheetLine,
-} from "../../shared/api/warehouse-issue-sheets-api";
+import type { IssueSheetLine } from "../../shared/api/warehouse-issue-sheets-api";
+import { useIssueSheetTotals } from "./useIssueSheetTotals";
 import {
   formatStockQuantity,
   quantityMillis,
@@ -20,20 +15,20 @@ import {
 import "./IssueSheetTotals.css";
 
 export function IssueSheetTotals({
-  sheet,
-  lines,
+  sheetId,
   pending,
   onClose,
   onDone,
 }: {
-  sheet: IssueSheet;
-  lines: IssueSheetLine[];
+  sheetId: string;
   pending: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const { snapshot, saving, error, loadError, reload, finalize } =
+    useIssueSheetTotals(sheetId, onDone);
+  const lines = snapshot?.lines ?? [];
+  const sheet = snapshot?.sheet;
   const kits = lines.filter((line) => line.sourceAssembly !== null);
   const workable = lines.filter((line) => line.sourceAssembly === null);
   const kitById = new Map(kits.map((kit) => [kit.id, kit]));
@@ -54,11 +49,23 @@ export function IssueSheetTotals({
     line.sourceName ?? line.sourceArticle ?? "Номенклатура";
   const canFinalize =
     !pending &&
+    !!sheet &&
     !sheet.hasSourceConflict &&
     ["READY", "IN_PROGRESS"].includes(sheet.status);
   return (
     <AdminModal title="Итоги сборки" onClose={onClose} isCloseDisabled={saving}>
       <div className="admin-form">
+        {!snapshot && !loadError && (
+          <p role="status">Загрузка итогов сборки…</p>
+        )}
+        {loadError && (
+          <Notice tone="error">
+            {loadError}
+            <button type="button" onClick={reload}>
+              Повторить загрузку
+            </button>
+          </Notice>
+        )}
         {positions.length > 0 && (
           <div className="issue-sheet-totals-summary">
             {shortageCount === 0 ? (
@@ -151,19 +158,7 @@ export function IssueSheetTotals({
               type="button"
               className="admin-primary-button"
               disabled={saving}
-              onClick={async () => {
-                if (saving) return;
-                setSaving(true);
-                setError(undefined);
-                try {
-                  await issueSheetsApi.finalize(sheet.id);
-                  onDone();
-                } catch (cause) {
-                  setError(getApiErrorMessage(cause));
-                } finally {
-                  setSaving(false);
-                }
-              }}
+              onClick={() => void finalize()}
             >
               Завершить и выдать
             </button>

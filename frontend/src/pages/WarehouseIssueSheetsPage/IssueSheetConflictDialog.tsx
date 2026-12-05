@@ -1,3 +1,4 @@
+import type { RunIssueSheetOperation } from "./useIssueSheetOperation";
 import { useEffect, useState } from "react";
 import {
   ApiRequestError,
@@ -25,11 +26,13 @@ import {
 import { decimalQuantity } from "./issue-sheet-kits";
 export function IssueSheetConflictDialog({
   sheet,
+  runOperation,
   lines,
   refreshing,
   reload,
 }: {
   sheet: IssueSheet;
+  runOperation: RunIssueSheetOperation;
   lines: IssueSheetLine[];
   refreshing: boolean;
   reload: () => void;
@@ -153,6 +156,7 @@ export function IssueSheetConflictDialog({
                 />
                 <IssueSheetPicking
                   sheet={sheet}
+                  runOperation={runOperation}
                   line={entry}
                   conflictRevision={conflict.revision}
                   refreshing={refreshing || saving}
